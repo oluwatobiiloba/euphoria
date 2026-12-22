@@ -28,6 +28,14 @@ All versions are under [Releases](https://github.com/oluwatobiiloba/euphoria/rel
 Then choose **Euphoria** in System Settings > Wallpaper. If the build script says the wallpaper changed, the
 desktop goes dark for a few seconds the next time Euphoria opens, while it gets macOS to load the new version.
 
+## Website
+
+`site/` is the website, as plain files with nothing to build. `npx wrangler pages dev` shows it on this Mac, and
+`npx wrangler pages deploy` puts it on Cloudflare Pages. Its players are drawn by a JavaScript copy of EuphoriaKit's
+drawing, in `site/js/`, so a change to a player's parts or controls has to be made there too. After a change to the
+pictures, make the website's again:
+`swiftc -O Tools/site/pictures.swift -o /tmp/pictures && /tmp/pictures EuphoriaKit/Sources/EuphoriaKit/Resources/Players site/pictures`
+
 ## How it fits together
 
 - `EuphoriaKit/` is shared: the eleven players and their controls, how they are drawn, and the state file.

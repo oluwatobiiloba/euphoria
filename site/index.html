@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Euphoria by Novacane: a Mac wallpaper you can play</title>
+<meta name="description" content="Eleven classic music players, live on your Mac's desktop and lock screen. They follow Spotify, Apple Music and AirPlay, and their buttons and knobs work.">
+<meta name="theme-color" content="#232d4b">
+<link rel="canonical" href="https://euphoria.novacaneapp.com/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Euphoria by Novacane: a Mac wallpaper you can play">
+<meta property="og:description" content="Eleven classic music players, live on your Mac’s desktop and lock screen. Try them in your browser.">
+<meta property="og:url" content="https://euphoria.novacaneapp.com/">
+<meta property="og:image" content="https://euphoria.novacaneapp.com/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A red boombox in front of a wall painted with the word Euphoria">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preload" href="fonts/FamiljenGrotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<!-- Cloudflare's Rocket Loader is on for novacaneapp.com, and must leave this alone. -->
+<script data-cfasync="false" type="module" src="js/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#more">Skip the player</a>
+
+<header class="hero">
+  <div class="say">
+    <p class="name" translate="no">Euphoria <span class="by">by <a href="https://www.novacaneapp.com"><img src="novacane.svg" alt="Novacane" width="177" height="95"></a></span></p>
+    <div>
+      <h1>A Mac wallpaper you can play.</h1>
+      <p>Eleven classic music players, live on your desktop and lock screen. They follow Spotify, Apple Music and AirPlay, and their buttons and knobs work. So do these.</p>
+      <a class="key" href="https://github.com/oluwatobiiloba/euphoria/releases/download/v0.2.1/Euphoria-0.2.1.dmg">Download for Mac</a>
+      <p class="needs">Version 0.2.1, a beta. Needs macOS&nbsp;26 or later and Apple silicon.</p>
+    </div>
+  </div>
+
+  <div class="look">
+    <fieldset class="finishes" id="finishes"><legend class="unseen">Finish</legend></fieldset>
+    <fieldset class="lights" id="lights">
+      <legend class="unseen">Light</legend>
+      <label><input type="radio" name="light" value="auto" checked><span>Time of day</span></label>
+      <label><input type="radio" name="light" value="day"><span>Morning</span></label>
+      <label><input type="radio" name="light" value="dusk"><span>Dusk</span></label>
+      <label><input type="radio" name="light" value="night"><span>Night</span></label>
+    </fieldset>
+  </div>
+
+  <div class="scene" id="hero-scene"><canvas role="img"></canvas></div>
+
+  <fieldset class="players" id="players"><legend class="unseen">Player</legend></fieldset>
+</header>
+
+<main id="more">
+  <section class="follows">
+    <div class="heading">
+      <h2>It follows what you play</h2>
+      <p>Start a song in Spotify or Apple Music, or send one to your Mac over AirPlay. You can pause, skip, seek and change the volume on the player itself.</p>
+    </div>
+    <figure class="wide"><div class="scene" data-player="gram" data-finish="0" data-crop="104,-2,520,232"><canvas role="img" aria-label="A record sleeve leaning on a radiogram, next to its turntable"></canvas></div>
+      <figcaption>The cover stands on the radiogram and turns on the record’s label.</figcaption></figure>
+    <figure><div class="scene" data-player="tape" data-finish="1" data-crop="256,118,288,232"><canvas role="img" aria-label="A cassette behind the window of a yellow tape player"></canvas></div>
+      <figcaption>The title is handwritten on the tape, and the spools wind from one side to the other.</figcaption></figure>
+    <figure><div class="scene" data-player="torch" data-finish="3" data-crop="410,190,256,206"><canvas role="img" aria-label="The display and tuning dial of a mustard torch radio"></canvas></div>
+      <figcaption>The red line on the dial is your place in the song. Drag it to move.</figcaption></figure>
+    <figure class="wide"><div class="scene" data-player="hifi" data-finish="0" data-crop="199,227,394,172"><canvas role="img" aria-label="Two needle meters and a volume knob on a hi-fi"></canvas></div>
+      <figcaption>The needles swing while music plays. The big knob is the volume.</figcaption></figure>
+  </section>
+
+  <section class="childhood">
+    <div class="scene" id="childhood-scene"><canvas role="img"></canvas></div>
+    <div class="say">
+      <h2>Four from an African childhood</h2>
+      <p>The flask and the calendar stay where they are. The player in front of them changes.</p>
+      <fieldset class="choices" id="childhood">
+        <legend class="unseen">Player</legend>
+        <label><input type="radio" name="childhood" value="tele-1" checked><span><b>Parlour TV</b> The cover fills the screen under the lace, and the VCD player counts the minutes.</span></label>
+        <label><input type="radio" name="childhood" value="torch-0"><span><b>Torch Radio</b> Its torch is lit while music plays.</span></label>
+        <label><input type="radio" name="childhood" value="trans-0"><span><b>Transistor</b> Stitched leather, with the title written on a paper label.</span></label>
+        <label><input type="radio" name="childhood" value="gram-0"><span><b>Radiogram</b> Its dial is marked Lagos, Dakar, Nairobi, Accra, Cairo and Harare.</span></label>
+      </fieldset>
+    </div>
+  </section>
+
+  <section class="light">
+    <div class="heading">
+      <h2>The light outside is the light in the room</h2>
+      <p>Euphoria works out where the sun is from your Mac’s time zone, so it never asks for your location. <span id="outside"></span></p>
+    </div>
+    <div class="day">
+      <figure data-light="day"><div class="scene" data-player="radio" data-finish="0" data-light="day" data-crop="-120,-20,346.67,520"><canvas role="img" aria-label="The left of a kitchen radio in morning light"></canvas></div><figcaption>Morning</figcaption></figure>
+      <figure data-light="dusk"><div class="scene" data-player="radio" data-finish="0" data-light="dusk" data-crop="226.67,-20,346.67,520"><canvas role="img" aria-label="The middle of the same radio at dusk"></canvas></div><figcaption>Dusk</figcaption></figure>
+      <figure data-light="night"><div class="scene" data-player="radio" data-finish="0" data-light="night" data-crop="573.33,-20,346.67,520"><canvas role="img" aria-label="The right of the same radio at night"></canvas></div><figcaption>Night</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="places">
+    <div class="lock">
+      <div class="scene" data-player="hearth" data-finish="0" data-light="night"><canvas role="img" aria-label="A radio on a mantelpiece at night, over a burning fire"></canvas></div>
+      <p class="clock" aria-hidden="true"><span id="date"></span><span id="time"></span></p>
+    </div>
+    <h2>It stays on when you lock your Mac</h2>
+    <dl>
+      <div><dt>Lock screen</dt><dd>The buttons work here too, so you can skip a song without unlocking.</dd></div>
+      <div><dt>Desktop</dt><dd>Euphoria can hide your icons and widgets while music plays, and put them back after.</dd></div>
+      <div><dt>Screen saver</dt><dd>Choose another player for it, or use it with a different wallpaper.</dd></div>
+    </dl>
+  </section>
+
+  <section class="setup">
+    <h2>Set it up</h2>
+    <ol>
+      <li><h3>Install it</h3><p>Open the download, drag Euphoria into Applications, then open it from there.</p></li>
+      <li><h3>Make it your wallpaper</h3><p>In System Settings, open Wallpaper, scroll down to Euphoria and choose it.</p></li>
+      <li><h3>Play some music</h3><p>When macOS asks if Euphoria can control your music app, choose Allow. Pick players and finishes from the radio in the menu bar.</p></li>
+    </ol>
+    <div class="before">
+      <div>
+        <a class="key" href="https://github.com/oluwatobiiloba/euphoria/releases/download/v0.2.1/Euphoria-0.2.1.dmg">Download for Mac</a>
+        <p class="needs">80&nbsp;MB. Needs macOS&nbsp;26 or later and Apple silicon.</p>
+      </div>
+      <div>
+        <h3>Before you install</h3>
+        <p>This is a beta. So far it has been tested on one Mac and one virtual Mac.</p>
+        <p>It uses private parts of macOS to put controls on the lock screen, so a macOS update can break it, and it can’t be in the App Store. Euphoria checks for its own updates.</p>
+        <p>The song, the buttons and the light only follow along while Euphoria is open. You can have it open at login.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p class="maker" translate="no">Euphoria <span class="by">by <a href="https://www.novacaneapp.com"><img src="novacane.svg" alt="Novacane" width="177" height="95"></a></span></p>
+  <ul>
+    <li><a href="https://github.com/oluwatobiiloba/euphoria/releases">All versions</a></li>
+    <li><a href="https://github.com/oluwatobiiloba/euphoria/issues">Report a problem</a></li>
+    <li><a href="https://github.com/oluwatobiiloba/euphoria/blob/main/THIRD_PARTY_NOTICES.md">Third-party notices</a></li>
+  </ul>
+</footer>
+</body>
+</html>

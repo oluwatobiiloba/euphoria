@@ -17,3 +17,4 @@ Screenshot*
 *.p8
 *.mobileprovision
 .env*
+.wrangler/
