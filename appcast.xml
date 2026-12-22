@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Euphoria</title>
+    <item>
+      <title>Euphoria 0.2</title>
+      <pubDate>Tue, 22 Dec 2026 19:40:31 +0000</pubDate>
+      <sparkle:version>3</sparkle:version>
+      <sparkle:shortVersionString>0.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+        <ul>
+          <li>Opens on macOS 26 as well as macOS 27. It has not been tested on macOS 26 yet.</li>
+          <li>The players follow and control music that another device plays on your Mac over AirPlay.</li>
+          <li>Euphoria can update itself: choose Check for Updates… in its menu.</li>
+        </ul>
+        <p>Your desktop goes dark for a few seconds while the new wallpaper loads.</p>
+      ]]></description>
+      <enclosure url="https://github.com/oluwatobiiloba/euphoria/releases/download/v0.2/Euphoria-0.2.dmg" type="application/octet-stream" sparkle:edSignature="DUanuKOaYP1lHzsdB9wZ5LaKpLLZgj6lJQg2OZpFCvWevIOzrYdXYMEyLgq9or6pf6bllFP6UnokHnnS8KQ8Dg==" length="79528883" />
+    </item>
+  </channel>
+</rss>
