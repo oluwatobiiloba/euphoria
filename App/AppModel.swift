@@ -198,7 +198,7 @@ final class AppModel {
     private func loadArtwork(of playing: NowPlaying) async {
         // A song that is still loading may not have its artwork yet.
         var data: Data?
-        for wait in [0, 1, 2, 5, 10] {
+        for wait in [0, 0.5, 0.5, 1, 2, 5, 10] {
             try? await Task.sleep(for: .seconds(wait))
             guard playing.track == track else { return }
             data = if playing.source == .airPlay { airPlay?.artwork(for: playing) } else { await music.artwork(for: playing) }

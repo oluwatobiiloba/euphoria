@@ -1,8 +1,8 @@
 # Changes
 
-## 0.2 (not released yet)
+## 0.2
 
-- Works on macOS 26 as well as macOS 27.
+- Opens on macOS 26 as well as macOS 27. It has not been tested on macOS 26 yet.
 - The players follow and control music that another device plays on your Mac over AirPlay.
 - Euphoria can update itself: choose Check for Updates… in its menu.
 

@@ -71,7 +71,7 @@ static void findArtwork(NSString *song, int tries) {
     [[[request alloc] initWithPlayerPath:path] requestNowPlayingItemArtworkOnQueue:dispatch_get_main_queue() completion:^(id artwork, NSError *error) {
         NSData *picture = [artwork respondsToSelector:@selector(imageData)] ? [artwork imageData] : nil;
         if (picture.length && [song isEqual:item]) tell(@{@"item": song, @"artwork": [picture base64EncodedStringWithOptions:0]});
-        else if (tries > 1) after(1.5, ^{ findArtwork(song, tries - 1); });
+        else if (tries > 1) after(0.5, ^{ findArtwork(song, tries - 1); });
     }];
 }
 
@@ -97,7 +97,7 @@ static void report(void) {
     tell(@{@"item": song, @"title": title, @"artist": artist, @"album": album, @"isPlaying": isPlaying ? @YES : @NO, @"duration": @(duration), @"position": @(position)});
     if (![song isEqual:item]) {
         item = song;
-        findArtwork(song, 6);
+        findArtwork(song, 20);
     }
 }
 
