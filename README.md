@@ -6,6 +6,17 @@ Apple Music, and their buttons and knobs work.
 Needs macOS 27 or later. It uses private macOS interfaces for the wallpaper and for controls on the lock
 screen, so a macOS update can break it, and it can't go in the Mac App Store.
 
+## Download
+
+This is a beta, tested on one Mac so far. It needs an Apple silicon Mac.
+
+1. Download the newest `Euphoria-….zip` from [Releases](https://github.com/oluwatobiiloba/euphoria/releases) and unzip it.
+2. Move Euphoria to your Applications folder and open it.
+3. Follow the welcome window: choose **Euphoria** in System Settings > Wallpaper, and allow it to control your
+   music app. After that, Euphoria is in the menu bar.
+
+Something wrong? Please [open an issue](https://github.com/oluwatobiiloba/euphoria/issues) with your macOS version.
+
 ## Build
 
     brew install xcodegen
