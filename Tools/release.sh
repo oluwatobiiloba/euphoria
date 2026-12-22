@@ -34,8 +34,17 @@ xcodebuild -project Euphoria.xcodeproj -scheme Euphoria -configuration Release -
   -destination 'platform=macOS,arch=arm64' -quiet CODE_SIGNING_ALLOWED=NO build
 ditto "$work/DerivedData/Build/Products/Release/Euphoria.app" "$app"
 
-# From the inside out: the wallpaper, the small app that holds it, then Euphoria.
 helper="$app/Contents/Helpers/EuphoriaWallpaper.app"
+
+# The programs carry debugging notes with the full paths of the source files, and so the name of whoever built them.
+programs=("$app/Contents/MacOS/Euphoria" "$helper/Contents/MacOS/EuphoriaWallpaper" "$helper/Contents/Extensions/EuphoriaWallpaper.appex/Contents/MacOS/EuphoriaWallpaper")
+strip -S -x "${programs[@]}"
+if grep -a -q -F -e "$HOME" -e "$work" "${programs[@]}"; then
+  echo "A program still contains a path from this Mac, so I stopped." >&2
+  exit 1
+fi
+
+# From the inside out: the wallpaper, the small app that holds it, then Euphoria.
 sign() { codesign --force --timestamp --options runtime --sign "$identity" "$@"; }
 sign --entitlements Wallpaper/EuphoriaWallpaper.entitlements "$helper/Contents/Extensions/EuphoriaWallpaper.appex"
 sign "$helper"

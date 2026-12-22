@@ -45,6 +45,18 @@ targets:
         copy:
           destination: wrapper
           subpath: Contents/Helpers
+    postBuildScripts:
+      # The app and its wallpaper use the same pictures, so the app borrows the wallpaper's instead of holding a copy.
+      - name: Share the pictures
+        basedOnDependencyAnalysis: false
+        script: |
+          set -e
+          kit=EuphoriaKit_EuphoriaKit.bundle/Contents/Resources/Players
+          mine="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/$kit"
+          shared="Contents/Helpers/EuphoriaWallpaper.app/Contents/Extensions/EuphoriaWallpaper.appex/Contents/Resources/$kit"
+          test -d "$TARGET_BUILD_DIR/$WRAPPER_NAME/$shared"
+          rm -rf "$mine"
+          ln -s "../../../../../$shared" "$mine"
     info:
       path: App/Info.plist
       properties:
