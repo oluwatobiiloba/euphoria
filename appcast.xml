@@ -3,20 +3,23 @@
   <channel>
     <title>Euphoria</title>
     <item>
-      <title>Euphoria 0.2</title>
-      <pubDate>Tue, 22 Dec 2026 19:40:31 +0000</pubDate>
-      <sparkle:version>3</sparkle:version>
-      <sparkle:shortVersionString>0.2</sparkle:shortVersionString>
+      <title>Euphoria 0.2.1</title>
+      <pubDate>Tue, 22 Dec 2026 21:29:16 +0000</pubDate>
+      <sparkle:version>5</sparkle:version>
+      <sparkle:shortVersionString>0.2.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
       <description><![CDATA[
         <ul>
-          <li>Opens on macOS 26 as well as macOS 27. It has not been tested on macOS 26 yet.</li>
-          <li>The players follow and control music that another device plays on your Mac over AirPlay.</li>
-          <li>Euphoria can update itself: choose Check for Updates… in its menu.</li>
+          <li>Euphoria is under Screen Saver in System Settings too, so it can be the screen saver with any wallpaper.</li>
+          <li>The screen saver can show another player than the desktop: choose it in Euphoria's menu.</li>
+          <li>While no music plays, light wanders slowly over the screen saver.</li>
+          <li>Updating Euphoria no longer loses the wallpaper.</li>
+          <li>You can take your time to answer when macOS asks whether Euphoria may control Music or Spotify. A late answer used to be lost.</li>
+          <li>Tested on macOS 26, in a virtual Mac. The disk image's window has its background there now.</li>
         </ul>
         <p>Your desktop goes dark for a few seconds while the new wallpaper loads.</p>
       ]]></description>
-      <enclosure url="https://github.com/oluwatobiiloba/euphoria/releases/download/v0.2/Euphoria-0.2.dmg" type="application/octet-stream" sparkle:edSignature="DUanuKOaYP1lHzsdB9wZ5LaKpLLZgj6lJQg2OZpFCvWevIOzrYdXYMEyLgq9or6pf6bllFP6UnokHnnS8KQ8Dg==" length="79528883" />
+      <enclosure url="https://github.com/oluwatobiiloba/euphoria/releases/download/v0.2.1/Euphoria-0.2.1.dmg" type="application/octet-stream" sparkle:edSignature="1TxxwDZX4m47T57SDxySlfa+/a1zUGu6IyM22pG52q1aqMsxRrxFNRsI4EXEMTx8HATWNscysSk+lRp6kErwCQ==" length="79543118" />
     </item>
   </channel>
 </rss>
