@@ -1,0 +1,110 @@
+import AppKit
+
+/// The music apps Euphoria can follow.
+enum MusicApp: String, CaseIterable, Sendable {
+    case spotify = "com.spotify.client", music = "com.apple.Music"
+
+    var name: String { self == .spotify ? "Spotify" : "Apple Music" }
+    var isRunning: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: rawValue).isEmpty }
+    var isInstalled: Bool { NSWorkspace.shared.urlForApplication(withBundleIdentifier: rawValue) != nil }
+    /// Posted by the app whenever its track or playback changes.
+    var notification: String { self == .spotify ? "com.spotify.client.PlaybackStateChanged" : "com.apple.Music.playerInfo" }
+}
+
+struct NowPlaying: Sendable {
+    let app: MusicApp
+    let title, artist, album: String
+    let isPlaying: Bool
+    let duration, position: TimeInterval
+    let volume: Double
+    let artworkURL: URL?
+
+    var track: String { [app.rawValue, title, artist, album].joined(separator: "\n") }
+}
+
+enum MusicCommand: Sendable {
+    case playPause, next, previous
+    case seek(TimeInterval)
+    case setVolume(Double)
+}
+
+enum MusicError: Error { case notAllowed, failed(String) }
+
+/// Reads and controls the music apps with AppleScript, as Shelflife does. Scripts wait for the other app to
+/// answer, so they run on their own queue.
+final class MusicRemote: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "com.novacaneapp.Euphoria.music", qos: .userInitiated)
+    private var compiled: [String: NSAppleScript] = [:] // only used on `queue`
+
+    /// What the app is playing, or nil if it has nothing loaded. The app must already be running: asking opens it.
+    func nowPlaying(in app: MusicApp) async throws -> NowPlaying? {
+        let artwork = app == .spotify ? "try\nset coverAddress to artwork url of current track\nend try" : ""
+        let answer = try await run("""
+            if player state is stopped then return {}
+            set coverAddress to ""
+            \(artwork)
+            return {player state is playing, name of current track, artist of current track, album of current track, ¬
+                duration of current track, player position, sound volume, coverAddress}
+            """, in: app)
+        guard answer.count == 8, let title = answer[1].stringValue else { return nil }
+        return NowPlaying(app: app, title: title, artist: answer[2].stringValue ?? "", album: answer[3].stringValue ?? "", isPlaying: answer[0].booleanValue,
+                          duration: answer[4].doubleValue / (app == .spotify ? 1000 : 1), position: answer[5].doubleValue, volume: answer[6].doubleValue / 100,
+                          artworkURL: answer[7].stringValue.flatMap(URL.init))
+    }
+
+    /// Opens the app first if it isn't running.
+    func send(_ command: MusicCommand, to app: MusicApp) async throws {
+        let script = switch command {
+        case .playPause: "playpause"
+        case .next: "next track"
+        case .previous: "previous track"
+        case .seek(let position): "set player position to \(Int(position))"
+        case .setVolume(let volume): "set sound volume to \(Int((volume * 100).rounded()))"
+        }
+        _ = try await run(script, in: app, keep: false)
+    }
+
+    func artwork(for track: NowPlaying) async -> Data? {
+        if track.app == .music {
+            do {
+                // Some songs only give their artwork in the second form.
+                return try await run("""
+                    if (count of artworks of current track) is 0 then return {}
+                    try
+                        return {raw data of artwork 1 of current track}
+                    on error
+                        return {data of artwork 1 of current track}
+                    end try
+                    """, in: .music).first?.data
+            } catch {
+                log.notice("Apple Music gave no artwork: \(error, privacy: .public)")
+                return nil
+            }
+        }
+        // Spotify's own picture server, and nowhere else.
+        guard let url = track.artworkURL, url.scheme == "https", url.host() == "i.scdn.co",
+              let (data, response) = try? await URLSession.shared.data(from: url), (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return data
+    }
+
+    private struct Answer: @unchecked Sendable { let items: [NSAppleEventDescriptor] }
+
+    private func run(_ body: String, in app: MusicApp, keep: Bool = true) async throws -> [NSAppleEventDescriptor] {
+        let source = "with timeout of 5 seconds\ntell application id \"\(app.rawValue)\"\n\(body)\nend tell\nend timeout"
+        let answer: Answer = try await withCheckedThrowingContinuation { continuation in
+            queue.async { [self] in
+                guard let script = compiled[source] ?? NSAppleScript(source: source) else { return continuation.resume(throwing: MusicError.failed("no script")) }
+                if keep { compiled[source] = script }
+                var problem: NSDictionary?
+                let result = script.executeAndReturnError(&problem)
+                if let problem {
+                    let number = problem[NSAppleScript.errorNumber] as? Int
+                    // -1743: the person, or a setting, does not allow it.
+                    return continuation.resume(throwing: number == -1743 ? MusicError.notAllowed : .failed("\(problem[NSAppleScript.errorMessage] ?? number ?? 0)"))
+                }
+                continuation.resume(returning: Answer(items: (0..<max(0, result.numberOfItems)).compactMap { result.atIndex($0 + 1) }))
+            }
+        }
+        return answer.items
+    }
+}

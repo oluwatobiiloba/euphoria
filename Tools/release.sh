@@ -1,0 +1,58 @@
+#!/bin/zsh
+# Builds a signed, notarized Euphoria.zip for a GitHub release, in build/release. It publishes nothing, and it
+# leaves the Euphoria in build/ and the wallpaper alone.
+#
+# One-time setup (needs a paid Apple Developer Program membership):
+#   1. Xcode → Settings → Accounts → Manage Certificates → + → "Developer ID Application".
+#   2. Make an app-specific password at account.apple.com, then store it for notarytool:
+#        xcrun notarytool store-credentials euphoria-notary --apple-id <your Apple ID> --team-id <TEAM ID>
+#
+# Then:  Tools/release.sh
+#   NOTARY_PROFILE=name   keychain profile from step 2 (default: euphoria-notary)
+#   SKIP_NOTARIZE=1       sign only, for a quick local check
+set -euo pipefail
+cd "${0:A:h}/.."
+
+profile="${NOTARY_PROFILE:-euphoria-notary}"
+out=build/release
+# Built and signed out of Spotlight's sight: macOS registers every wallpaper it finds, and could load this one.
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+app="$work/Euphoria.app"
+
+identity_line=$(security find-identity -v -p codesigning | grep -m1 '"Developer ID Application' || true)
+if [[ -z "$identity_line" ]]; then
+  echo "No Developer ID Application certificate in the keychain. See the setup steps at the top of this script." >&2
+  exit 1
+fi
+identity=$(sed -E 's/^ *[0-9]+\) ([0-9A-F]{40}) .*/\1/' <<< "$identity_line")
+version=$(awk -F'"' '/MARKETING_VERSION:/ { print $2; exit }' project.yml)
+echo "Euphoria $version, signing as: $(sed -E 's/.*"(.*)"/\1/' <<< "$identity_line")"
+
+xcodegen generate --quiet
+xcodebuild -project Euphoria.xcodeproj -scheme Euphoria -configuration Release -derivedDataPath "$work/DerivedData" \
+  -destination 'platform=macOS,arch=arm64' -quiet CODE_SIGNING_ALLOWED=NO build
+ditto "$work/DerivedData/Build/Products/Release/Euphoria.app" "$app"
+
+# From the inside out: the wallpaper, the small app that holds it, then Euphoria.
+helper="$app/Contents/Helpers/EuphoriaWallpaper.app"
+sign() { codesign --force --timestamp --options runtime --sign "$identity" "$@"; }
+sign --entitlements Wallpaper/EuphoriaWallpaper.entitlements "$helper/Contents/Extensions/EuphoriaWallpaper.appex"
+sign "$helper"
+sign --entitlements App/Euphoria.entitlements "$app"
+codesign --verify --deep --strict --verbose=2 "$app"
+
+if [[ -z "${SKIP_NOTARIZE:-}" ]]; then
+  ditto -c -k --keepParent "$app" "$work/notarize.zip"
+  echo "Sending to Apple for notarization. This usually takes a few minutes."
+  xcrun notarytool submit "$work/notarize.zip" --keychain-profile "$profile" --wait
+  xcrun stapler staple "$app"
+  spctl --assess --type execute --verbose=2 "$app"
+fi
+
+rm -rf "$out"
+mkdir -p "$out"
+zip="$out/Euphoria-$version.zip"
+ditto -c -k --sequesterRsrc --keepParent "$app" "$zip"
+(cd "$out" && shasum -a 256 "${zip:t}" | tee "${zip:t}.sha256")
+echo "Ready: $PWD/$zip"

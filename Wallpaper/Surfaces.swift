@@ -1,0 +1,194 @@
+import EuphoriaKit
+import Foundation
+import IOSurface
+import QuartzCore
+
+/// Every place macOS is showing the wallpaper: each display, the lock screen, and the screen saver.
+/// Each has its own scene. Everything here runs on one queue.
+final class Surfaces: @unchecked Sendable {
+    static let shared = Surfaces()
+
+    private struct Surface {
+        let context: CAContext
+        let stage = CALayer()
+        var size = CGSize(width: 1512, height: 982)
+        var scale: CGFloat = 2
+        var isActive = true
+        /// macOS keeps one of these ready for the screen saver, next to the one on the desktop.
+        var isForScreenSaver = false
+        var scene: PlayerScene?
+        var removal: DispatchWorkItem?
+        var still: (picture: IOSurface, taken: Date)?
+    }
+
+    private let queue = DispatchQueue(label: "com.novacaneapp.Euphoria.surfaces")
+    private var surfaces: [UUID: Surface] = [:]
+    private var state = SharedState.read() ?? SharedState()
+    private lazy var artwork = Artwork.image(for: state.playback)
+    private var levels = Levels()
+    private var frame = 0
+    private var clock: (timer: DispatchSourceTimer, interval: TimeInterval)?
+
+    /// macOS often lets go of a wallpaper and asks for it again a moment later. Waiting avoids a black flash.
+    private let removalDelay: TimeInterval = 15
+
+    // MARK: Requests from macOS
+
+    func acquire(_ request: SurfaceRequest, reply: @escaping (UInt32?) -> Void) {
+        queue.async { [self] in
+            describe("acquire", request)
+            if surfaces[request.id] == nil {
+                guard let context = CAContext.remote(), context.contextId != 0 else {
+                    log.error("could not create a surface")
+                    return reply(nil)
+                }
+                surfaces[request.id] = Surface(context: context)
+                commit { context.layer = surfaces[request.id]?.stage }
+            }
+            surfaces[request.id]?.removal?.cancel()
+            surfaces[request.id]?.removal = nil
+            apply(request)
+            WallpaperPresence.announce(isShowing: true)
+            reply(surfaces[request.id]?.context.contextId)
+        }
+    }
+
+    func update(_ request: SurfaceRequest) {
+        queue.async { [self] in
+            describe("update", request)
+            apply(request)
+        }
+    }
+
+    func release(_ id: UUID) {
+        queue.async { [self] in
+            guard surfaces[id] != nil else { return }
+            log.notice("release \(id.uuidString.prefix(4), privacy: .public)")
+            let removal = DispatchWorkItem { [self] in
+                surfaces.removeValue(forKey: id)?.context.invalidate()
+                keepTime()
+            }
+            surfaces[id]?.removal?.cancel()
+            surfaces[id]?.removal = removal
+            queue.asyncAfter(deadline: .now() + removalDelay, execute: removal)
+            WallpaperPresence.announce(isShowing: surfaces.values.contains { $0.removal == nil })
+        }
+    }
+
+    /// macOS shows this still where it can't show the live scene, such as before anyone has logged in.
+    /// It asks many times in a row, so one still serves for a second.
+    func snapshot(_ id: UUID, reply: @escaping (IOSurface?) -> Void) {
+        queue.async { [self] in
+            guard let surface = surfaces[id], let scene = surface.scene else {
+                log.error("snapshot of an unknown surface \(id.uuidString.prefix(4), privacy: .public)")
+                return reply(nil)
+            }
+            if let still = surface.still, still.taken.timeIntervalSinceNow > -1 { return reply(still.picture) }
+            let picture = scene.snapshot()
+            surfaces[id]?.still = picture.map { ($0, .now) }
+            reply(picture)
+        }
+    }
+
+    // MARK: Following the app
+
+    func stateChanged() {
+        queue.async { [self] in
+            guard let new = SharedState.read() else { return log.error("could not read the state file") }
+            let old = state
+            state = new
+            if [old.playback.title, old.playback.artist, old.playback.artwork] != [new.playback.title, new.playback.artist, new.playback.artwork] {
+                artwork = Artwork.image(for: new.playback)
+            }
+            if old.look != new.look { for id in surfaces.keys { buildScene(id) } }
+            drawFrame()
+            keepTime()
+        }
+    }
+
+    // MARK: Drawing
+
+    private func apply(_ request: SurfaceRequest) {
+        guard var surface = surfaces[request.id] else { return }
+        let size = request.size ?? surface.size, scale = request.scale ?? surface.scale
+        if let activity = request.activity { surface.isActive = activity == "active" }
+        if let mode = request.mode { surface.isForScreenSaver = mode == "idle" }
+        let isNew = surface.scene == nil || size != surface.size || scale != surface.scale
+        surface.size = size
+        surface.scale = scale
+        surfaces[request.id] = surface
+        if isNew { buildScene(request.id) }
+        keepTime()
+    }
+
+    /// Puts the chosen player on a surface, fading from the one before.
+    private func buildScene(_ id: UUID) {
+        guard let surface = surfaces[id] else { return }
+        guard let scene = PlayerScene(look: state.look, size: surface.size, scale: surface.scale) else { return log.error("could not build the scene") }
+        let old = surface.scene
+        surfaces[id]?.scene = scene
+        surfaces[id]?.still = nil
+        commit {
+            surface.stage.frame = CGRect(origin: .zero, size: surface.size)
+            scene.show(Moment(state.playback, levels: levels, artwork: artwork))
+            surface.stage.addSublayer(scene.root)
+            guard old != nil else { return }
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.duration = 0.45
+            scene.root.add(fade, forKey: "fade")
+        }
+        guard let old else { return }
+        queue.asyncAfter(deadline: .now() + 0.5) { [self] in commit { old.root.removeFromSuperlayer() } }
+    }
+
+    private func drawFrame() {
+        let now = Date.now, isPlaying = state.playback.isPlaying
+        levels.follow(isPlaying ? Levels.simulated(at: state.playback.position(at: now)) : Levels.silence)
+        let moment = Moment(state.playback, levels: levels, artwork: artwork, at: now)
+        // A screen saver nobody is looking at only needs to stay roughly right.
+        frame += 1
+        let includesScreenSaver = state.isScreenSaverOn || frame % 10 == 0 || !isPlaying
+        commit {
+            for surface in surfaces.values where surface.isActive && (includesScreenSaver || !surface.isForScreenSaver) { surface.scene?.show(moment) }
+        }
+    }
+
+    /// Draws 30 times a second while something moves with the sound, about 3 times while only the time and
+    /// title change, and not at all while the music is paused. A fire burns whether there is music or not.
+    private func keepTime() {
+        let visible = surfaces.values.filter(\.isActive), followsSound = visible.contains { $0.scene?.followsSound == true }
+        var interval: TimeInterval?
+        if !visible.isEmpty {
+            if visible.contains(where: { $0.scene?.neverRests == true }) { interval = 1.0 / 30 }
+            else if followsSound, state.playback.isPlaying || !levels.isSilent { interval = 1.0 / 30 }
+            else if state.playback.isPlaying { interval = Moment.stepDuration }
+        }
+        guard interval != clock?.interval else { return }
+        clock?.timer.cancel()
+        clock = nil
+        guard let interval else { return }
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(4))
+        timer.setEventHandler { [self] in
+            drawFrame()
+            if !state.playback.isPlaying { keepTime() } // until everything has come to rest
+        }
+        clock = (timer, interval)
+        timer.resume()
+    }
+
+    /// There is no run loop here to send layer changes to the window server, so each change is flushed by hand.
+    private func commit(_ changes: () -> Void) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        changes()
+        CATransaction.commit()
+        CATransaction.flush()
+    }
+
+    private func describe(_ what: String, _ request: SurfaceRequest) {
+        let size = request.size.map { "\(Int($0.width))x\(Int($0.height))@\(request.scale ?? 0)" } ?? "-"
+        log.notice("\(what, privacy: .public) \(request.id.uuidString.prefix(4), privacy: .public) \(size, privacy: .public) mode \(request.mode ?? "-", privacy: .public) activity \(request.activity ?? "-", privacy: .public)")
+    }
+}

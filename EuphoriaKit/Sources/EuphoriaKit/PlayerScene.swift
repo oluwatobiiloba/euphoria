@@ -1,0 +1,374 @@
+import CoreVideo
+import ImageIO
+import IOSurface
+import QuartzCore
+import VideoToolbox
+
+/// A player on its table, for one size of screen. The photograph is the bottom layer and every moving or
+/// changing part is a small layer above it.
+///
+/// Parts that are printed on or shine through the photograph are blended with it here, in Core Graphics,
+/// because the window server ignores layer blend modes in a wallpaper. Nothing uses Metal: on macOS 27 it
+/// holds a file lock that gets a suspended wallpaper extension killed.
+///
+/// Not thread-safe. The wallpaper uses it from one queue.
+public final class PlayerScene: @unchecked Sendable {
+    public let root = CALayer()
+    public let look: Look
+    /// Whether it needs a new `Moment` for every frame while music plays, or only every `Moment.stepDuration`.
+    public private(set) var followsSound = false
+    /// Whether something in it moves even without music.
+    public private(set) var neverRests = false
+
+    private let world = CALayer()
+    private let photo: CGImage
+    private let scale: CGFloat
+    /// Pixels in one picture unit.
+    private let density: CGFloat
+    private var updates: [(Moment) -> Void] = []
+    /// Layers that show a frame of a film, which Core Graphics can't draw.
+    private var films: [CALayer] = []
+
+    public static func picture(for look: Look) -> CGImage? { picture(named: look.picture) }
+
+    static func picture(named name: String) -> CGImage? {
+        guard let url = Bundle.module.url(forResource: name, withExtension: "heic", subdirectory: "Players"),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+    }
+
+    public init?(look: Look, size: CGSize, scale: CGFloat, folder: URL = SharedState.folder) {
+        guard let original = Self.picture(for: look), size.width > 0, size.height > 0 else { return nil }
+        let photo = look.background.flatMap { Backdrop.place(original, of: look, on: $0, in: folder) } ?? original
+        let space = PictureSpace.bounds, visible = PictureSpace.visibleRect(filling: size), zoom = size.width / visible.width
+        self.look = look
+        self.photo = photo
+        self.scale = scale
+        density = zoom * scale
+        root.isGeometryFlipped = true
+        root.masksToBounds = true
+        root.frame = CGRect(origin: .zero, size: size)
+        world.anchorPoint = .zero
+        world.bounds = space
+        world.setAffineTransform(CGAffineTransform(scaleX: zoom, y: zoom))
+        world.position = CGPoint(x: (space.minX - visible.minX) * zoom, y: (space.minY - visible.minY) * zoom)
+        root.addSublayer(world)
+        let table = CALayer()
+        table.contents = photo
+        table.frame = space
+        world.addSublayer(table)
+        build()
+    }
+
+    public func show(_ moment: Moment) {
+        for update in updates { update(moment) }
+    }
+
+    /// A still of the scene as it is now, in the form macOS takes pictures from a wallpaper.
+    public func snapshot() -> IOSurface? {
+        let width = Int((root.bounds.width * scale).rounded()), height = Int((root.bounds.height * scale).rounded())
+        guard let surface = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA]) else { return nil }
+        surface.lock(options: [], seed: nil)
+        defer { surface.unlock(options: [], seed: nil) }
+        guard let bitmap = CGContext(data: surface.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: surface.bytesPerRow, space: sRGB, bitmapInfo: pixelLayout) else { return nil }
+        // The scene's y points down and the bitmap's up.
+        bitmap.concatenate(CGAffineTransform(a: scale, b: 0, c: 0, d: -scale, tx: 0, ty: CGFloat(height)))
+        let frames = films.map(\.contents)
+        for layer in films { layer.contents = layer.contents.flatMap(Self.still) }
+        root.render(in: bitmap)
+        for (layer, frame) in zip(films, frames) { layer.contents = frame }
+        if let name = sRGB.copyPropertyList() { IOSurfaceSetValue(surface, kIOSurfaceColorSpace, name) }
+        return surface
+    }
+
+    private static func still(_ frame: Any) -> CGImage? {
+        guard CFGetTypeID(frame as CFTypeRef) == CVPixelBufferGetTypeID() else { return nil }
+        var picture: CGImage?
+        VTCreateCGImageFromCVPixelBuffer(frame as! CVPixelBuffer, options: nil, imageOut: &picture)
+        return picture
+    }
+}
+
+// MARK: - The kinds of part a player is made of
+
+/// All positions are Shelflife's, at the part's depth: 0 is the player's face, and further back is positive.
+extension PlayerScene {
+    /// Something drawn again whenever `key` changes. Text that scrolls is kept apart from pictures and has no
+    /// blend mode, so moving it along by a letter doesn't redraw what is under it.
+    func display(_ rect: CGRect, depth: CGFloat = 0, blend: CGBlendMode? = nil, key: @escaping (Moment) -> [String], _ draw: @escaping (Pen, Moment) -> Void) {
+        let layer = CALayer(), frame = rect.applying(PictureSpace.transform(atDepth: depth))
+        layer.frame = frame
+        add(layer)
+        var shown: [String]?
+        updates.append { [unowned self] moment in
+            let key = key(moment)
+            guard key != shown else { return }
+            shown = key
+            layer.contents = bitmap(frame, depth, blend) { draw($0, moment) }
+        }
+    }
+
+    /// A lamp that comes on while music plays. At night it never goes out completely.
+    func lamp(_ rect: CGRect, depth: CGFloat, _ draw: (Pen) -> Void) {
+        let lamp = layer(rect, depth, .screen, draw), rest: Float = look.light == .night ? 0.25 : 0
+        lamp.opacity = rest
+        add(lamp)
+        updates.append { moment in
+            let goal = moment.playback.isPlaying ? 1 : rest
+            guard goal != lamp.opacity else { return }
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = lamp.presentation()?.opacity ?? lamp.opacity
+            fade.duration = 0.6
+            lamp.opacity = goal
+            lamp.add(fade, forKey: "fade")
+        }
+    }
+
+    /// A light that swells with the bass while music plays.
+    func pulse(_ rect: CGRect, depth: CGFloat, _ draw: (Pen) -> Void) {
+        let light = layer(rect, depth, .screen, draw)
+        followsSound = true
+        add(light)
+        updates.append { moment in
+            let level = Float(moment.levels.bands[1])
+            light.opacity = level < 0.004 ? 0 : 0.3 + 0.7 * level // 0 once the sound has died away
+        }
+    }
+
+    /// A part of the photograph that is a film: there is one for each light, taken from the same place.
+    func film(_ name: String, in rect: CGRect) {
+        guard let film = Film.named("\(name)-\(look.light.rawValue)") else { return }
+        let layer = CALayer()
+        layer.frame = rect
+        neverRests = true
+        films.append(layer)
+        add(layer)
+        updates.append { moment in
+            guard let frame = film.frame(at: moment.time) else { return }
+            layer.contents = frame
+        }
+    }
+
+    /// A glow over a film that swells with the bass. It can't be blended with what is under it, so it stays faint.
+    func flare(_ rect: CGRect, strength: Float, _ draw: (Pen) -> Void) {
+        let light = layer(rect, 0, nil, draw)
+        followsSound = true
+        add(light)
+        updates.append { light.opacity = strength * Float($0.levels.bands[1]) }
+    }
+
+    /// The hand of a round dial, which goes three quarters of the way round over the length of the track.
+    func hand(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, depth: CGFloat, _ draw: (Pen) -> Void) {
+        let hand = layer(Pen.box(x, y, radius), depth, nil, draw)
+        add(hand)
+        updates.append { hand.setAffineTransform(CGAffineTransform(rotationAngle: (270 * $0.progress - 135) * .pi / 180)) }
+    }
+
+    /// The label of a record lying flat, seen from the front, with the artwork on it. `squash` is its height over its width.
+    func platter(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, squash: CGFloat, depth: CGFloat) {
+        let frame = Pen.box(x, y, radius).applying(PictureSpace.transform(atDepth: depth)), flat = CALayer(), disc = CALayer()
+        let tint = averageColour(of: frame.insetBy(dx: frame.width * 0.1, dy: frame.height * (1 - squash * 0.6) / 2))
+        flat.frame = frame
+        disc.frame = flat.bounds
+        flat.addSublayer(disc)
+        flat.setAffineTransform(CGAffineTransform(scaleX: 1, y: squash))
+        add(flat)
+        var shown: String?
+        updates.append { [unowned self] moment in
+            guard moment.track != shown else { return }
+            shown = moment.track
+            disc.contents = bitmap(frame, depth, nil) { pen in
+                pen.image(moment.artwork, in: Pen.box(x, y, radius), radius: radius)
+                pen.circle(x, y, radius * 0.09, hex(0x111111))
+                pen.context.setBlendMode(.multiply)
+                pen.circle(x, y, radius, tint)
+            }
+        }
+        turnWithMusic(disc)
+    }
+
+    /// A round piece of the photograph that turns while music plays. The window server runs the animation.
+    func reel(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, depth: CGFloat) {
+        turnWithMusic(roundPiece(x, y, radius, depth))
+    }
+
+    /// A speaker cone: a round piece of the photograph that moves with the bass.
+    func cone(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, depth: CGFloat) {
+        let cone = roundPiece(x, y, radius * 0.79, depth)
+        followsSound = true
+        updates.append { cone.setAffineTransform(CGAffineTransform(scaleX: 1 + 0.022 * $0.levels.bands[1], y: 1 + 0.022 * $0.levels.bands[1])) }
+    }
+
+    /// A progress bar that fills from the left.
+    func bar(_ rect: CGRect, _ colour: CGColor) {
+        let bar = CALayer()
+        bar.backgroundColor = colour
+        bar.cornerRadius = rect.height / 2
+        add(bar)
+        updates.append { bar.frame = CGRect(x: rect.minX, y: rect.minY, width: rect.width * $0.progress, height: rect.height) }
+    }
+
+    /// The mark on a knob. The volume knob turns through 270°, the position knob three times round per track.
+    func knob(_ kind: Control.Kind, _ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, depth: CGFloat, _ draw: (Pen) -> Void) {
+        let knob = layer(Pen.box(x, y, radius), depth, nil, draw)
+        add(knob)
+        updates.append { moment in
+            let degrees = kind == .volumeKnob ? 270 * moment.playback.volume - 135 : 1080 * moment.progress
+            knob.setAffineTransform(CGAffineTransform(rotationAngle: degrees * .pi / 180))
+        }
+    }
+
+    /// Something that slides right by `distance` over the length of the track.
+    func slider(_ rect: CGRect, distance: CGFloat, depth: CGFloat, _ draw: (Pen) -> Void) {
+        let slider = layer(rect, depth, nil, draw), distance = distance * PictureSpace.transform(atDepth: depth).a
+        add(slider)
+        updates.append { slider.setAffineTransform(CGAffineTransform(translationX: distance * $0.progress, y: 0)) }
+    }
+
+    /// A row of bars that grow upwards. `draw` draws them all at full height, and each shows part of that.
+    func equaliser(_ rect: CGRect, bars: Int, spacing: CGFloat, barWidth: CGFloat, depth: CGFloat, _ draw: (Pen) -> Void) {
+        let place = PictureSpace.transform(atDepth: depth), whole = rect.applying(place), full = bitmap(whole, depth, .screen, draw)
+        followsSound = true
+        for index in 0..<bars {
+            let window = CALayer(), content = CALayer()
+            let frame = CGRect(x: rect.minX + CGFloat(index) * spacing, y: rect.minY, width: barWidth, height: rect.height).applying(place)
+            // The window grows from its foot over a picture that stays put, so each frame changes one property.
+            window.masksToBounds = true
+            window.anchorPoint = CGPoint(x: 0, y: 1)
+            window.position = CGPoint(x: frame.minX, y: frame.maxY)
+            content.contents = full
+            content.frame = whole.offsetBy(dx: -frame.minX, dy: -frame.minY)
+            window.addSublayer(content)
+            add(window)
+            updates.append { moment in
+                let height = max(2 * place.a, frame.height * moment.levels.bands[index])
+                window.bounds = CGRect(x: 0, y: frame.height - height, width: frame.width, height: height)
+            }
+        }
+    }
+
+    /// A meter needle that swings about the bottom middle of `face`.
+    func needle(face: CGRect, pivot: CGPoint, length: CGFloat, channel: Int, depth: CGFloat) {
+        let place = PictureSpace.transform(atDepth: depth), window = CALayer(), frame = face.applying(place), centre = pivot.applying(place)
+        window.frame = frame
+        window.masksToBounds = true
+        window.cornerRadius = 4 * place.a
+        let needle = layer(CGRect(x: pivot.x - 6, y: pivot.y - length, width: 12, height: length), depth, nil) { pen in
+            pen.fill(CGRect(x: pivot.x + 2, y: pivot.y - length + 1, width: 2, height: length), hex(0x3a2408, 0.35))
+            pen.fill(CGRect(x: pivot.x - 0.75, y: pivot.y - length, width: 1.5, height: length), hex(0x120a06))
+        }
+        needle.anchorPoint = CGPoint(x: 0.5, y: 1)
+        needle.position = CGPoint(x: centre.x - frame.minX, y: centre.y - frame.minY)
+        window.addSublayer(needle)
+        add(window)
+        followsSound = true
+        updates.append { moment in
+            let bands = moment.levels.bands, level = bands[1 + channel] * 0.55 + bands[5 + channel * 2] * 0.45
+            needle.setAffineTransform(CGAffineTransform(rotationAngle: (88 * level - 46) * .pi / 180))
+        }
+    }
+
+    /// A record label showing the artwork, turning behind an edge that hides everything left of `edge`.
+    func record(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, depth: CGFloat, edge: CGFloat) {
+        let place = PictureSpace.transform(atDepth: depth), frame = Pen.box(x, y, radius).applying(place)
+        let window = CALayer(), disc = CALayer(), left = max(edge, frame.minX), tint = averageColour(of: frame)
+        window.frame = CGRect(x: left, y: frame.minY, width: frame.maxX - left, height: frame.height)
+        window.masksToBounds = true
+        disc.frame = frame.offsetBy(dx: -left, dy: -frame.minY)
+        window.addSublayer(disc)
+        add(window)
+        var shown: String?
+        updates.append { [unowned self] moment in
+            guard moment.track != shown else { return }
+            shown = moment.track
+            disc.contents = bitmap(frame, depth, nil) { pen in
+                pen.image(moment.artwork, in: Pen.box(x, y, radius), radius: radius)
+                pen.circle(x, y, 14, hex(0xffffff, 0.85))
+                pen.circle(x, y, 2.4, hex(0x111111))
+                pen.context.setBlendMode(.multiply) // the light in the room
+                pen.circle(x, y, radius, tint)
+            }
+        }
+        turnWithMusic(disc)
+    }
+
+    // MARK: Building blocks
+
+    private func add(_ layer: CALayer) { world.addSublayer(layer) }
+
+    private func layer(_ rect: CGRect, _ depth: CGFloat, _ blend: CGBlendMode?, _ draw: (Pen) -> Void) -> CALayer {
+        let layer = CALayer()
+        layer.frame = rect.applying(PictureSpace.transform(atDepth: depth))
+        layer.contents = bitmap(layer.frame, depth, blend, draw)
+        return layer
+    }
+
+    private func roundPiece(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, _ depth: CGFloat) -> CALayer {
+        let piece = layer(Pen.box(x, y, radius), depth, .normal) { _ in }
+        piece.cornerRadius = piece.bounds.width / 2
+        piece.masksToBounds = true
+        add(piece)
+        return piece
+    }
+
+    /// Draws one part. With a blend mode, the drawing goes onto a copy of the photograph under it.
+    private func bitmap(_ frame: CGRect, _ depth: CGFloat, _ blend: CGBlendMode?, _ draw: (Pen) -> Void) -> CGImage? {
+        let width = Int((frame.width * density).rounded(.up)), height = Int((frame.height * density).rounded(.up))
+        guard width > 0, height > 0, let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB, bitmapInfo: pixelLayout) else { return nil }
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: CGFloat(width) / frame.width, y: -CGFloat(height) / frame.height)
+        context.translateBy(x: -frame.minX, y: -frame.minY)
+        let place = PictureSpace.transform(atDepth: depth), pen = Pen(context: context, unit: density * place.a)
+        if let blend {
+            let (piece, area) = piece(of: frame)
+            if let piece { pen.image(piece, in: area) }
+            context.setBlendMode(blend)
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+        }
+        context.concatenate(place)
+        draw(pen)
+        if blend != nil { context.endTransparencyLayer() }
+        return context.makeImage()
+    }
+
+    /// The photograph under `rect`, widened to whole pixels.
+    private func piece(of rect: CGRect) -> (CGImage?, CGRect) {
+        let space = PictureSpace.bounds, k = CGFloat(photo.width) / space.width
+        let pixels = rect.offsetBy(dx: -space.minX, dy: -space.minY).applying(CGAffineTransform(scaleX: k, y: k)).insetBy(dx: -2, dy: -2).integral
+            .intersection(CGRect(x: 0, y: 0, width: photo.width, height: photo.height))
+        return (photo.cropping(to: pixels), pixels.applying(CGAffineTransform(scaleX: 1 / k, y: 1 / k)).offsetBy(dx: space.minX, dy: space.minY))
+    }
+
+    private func averageColour(of rect: CGRect) -> CGColor {
+        guard let piece = piece(of: rect).0, let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: sRGB, bitmapInfo: pixelLayout) else { return hex(0xffffff) }
+        context.interpolationQuality = .medium
+        context.draw(piece, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let pixel = context.data!.assumingMemoryBound(to: UInt8.self)
+        return hex(UInt32(pixel[2]) << 16 | UInt32(pixel[1]) << 8 | UInt32(pixel[0]))
+    }
+
+    private func turnWithMusic(_ layer: CALayer) {
+        let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+        turn.fromValue = 0
+        turn.toValue = 2 * Double.pi
+        turn.duration = 2.4
+        turn.repeatCount = .infinity
+        turn.isRemovedOnCompletion = false
+        layer.speed = 0
+        layer.add(turn, forKey: "turn")
+        updates.append { moment in
+            guard moment.playback.isPlaying != (layer.speed != 0) else { return }
+            let now = layer.convertTime(CACurrentMediaTime(), from: nil)
+            if moment.playback.isPlaying { // carry on from the angle it stopped at
+                let stopped = layer.timeOffset
+                layer.speed = 1
+                layer.timeOffset = 0
+                layer.beginTime = 0
+                layer.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - stopped
+            } else {
+                layer.speed = 0
+                layer.timeOffset = now
+            }
+        }
+    }
+}

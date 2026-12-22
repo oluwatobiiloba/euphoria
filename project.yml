@@ -1,0 +1,120 @@
+# XcodeGen spec. Generate the project with:  xcodegen generate
+# The generated Euphoria.xcodeproj is not committed; this file is the source of truth.
+name: Euphoria
+options:
+  bundleIdPrefix: com.novacaneapp
+  deploymentTarget:
+    macOS: "27.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+packages:
+  EuphoriaKit:
+    path: EuphoriaKit
+
+settings:
+  base:
+    MACOSX_DEPLOYMENT_TARGET: "27.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    # Signs to run on this Mac. Tools/build.sh uses a certificate instead if it is given one.
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    ENABLE_HARDENED_RUNTIME: YES
+    DEAD_CODE_STRIPPING: YES
+    GENERATE_INFOPLIST_FILE: NO
+
+targets:
+  Euphoria:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes: [AppIcon.icon]
+      # The app icon. An Icon Composer document: open it in Icon Composer (bundled with Xcode) to edit.
+      - path: App/AppIcon.icon
+      - path: THIRD_PARTY_NOTICES.md
+        buildPhase: resources
+    dependencies:
+      - package: EuphoriaKit
+      - target: EuphoriaWallpaperHost
+        link: false
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Euphoria
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.music
+        LSUIElement: true
+        NSHumanReadableCopyright: "© 2026 Novacane"
+        NSAppleEventsUsageDescription: "Euphoria shows what is playing, and the player's buttons control it."
+    entitlements:
+      path: App/Euphoria.entitlements
+      properties:
+        com.apple.security.automation.apple-events: true
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        PRODUCT_NAME: Euphoria
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        PRODUCT_BUNDLE_IDENTIFIER: com.novacaneapp.Euphoria
+        ENABLE_APP_SANDBOX: NO
+
+  # An app that only holds the wallpaper, so that opening Euphoria doesn't disturb it. See its main.swift.
+  EuphoriaWallpaperHost:
+    type: application
+    platform: macOS
+    sources: [WallpaperHost]
+    dependencies:
+      - target: EuphoriaWallpaper
+    info:
+      path: WallpaperHost/Info.plist
+      properties:
+        CFBundleDisplayName: Euphoria
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSBackgroundOnly: true
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        PRODUCT_NAME: EuphoriaWallpaper
+        PRODUCT_MODULE_NAME: EuphoriaWallpaperHost
+        PRODUCT_BUNDLE_IDENTIFIER: com.novacaneapp.EuphoriaWallpaper
+        ENABLE_APP_SANDBOX: NO
+        SKIP_INSTALL: YES
+
+  # The wallpaper itself. macOS loads this into its own wallpaper service, for the desktop and the lock screen.
+  EuphoriaWallpaper:
+    type: extensionkit-extension
+    platform: macOS
+    sources: [Wallpaper]
+    dependencies:
+      - package: EuphoriaKit
+    info:
+      path: Wallpaper/Info.plist
+      properties:
+        CFBundleDisplayName: Euphoria
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        EXAppExtensionAttributes:
+          EXExtensionPointIdentifier: com.apple.wallpaper
+    entitlements:
+      path: Wallpaper/EuphoriaWallpaper.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        # Read-only: the app writes its state here and the wallpaper follows it.
+        com.apple.security.temporary-exception.files.home-relative-path.read-only: [/Library/Application Support/Euphoria/]
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        PRODUCT_NAME: EuphoriaWallpaper
+        PRODUCT_BUNDLE_IDENTIFIER: com.novacaneapp.EuphoriaWallpaper.Extension
+        SWIFT_OBJC_BRIDGING_HEADER: Wallpaper/PrivateInterfaces.h
+        SKIP_INSTALL: YES
