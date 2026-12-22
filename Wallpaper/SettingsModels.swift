@@ -3,7 +3,7 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-// How Euphoria appears in System Settings > Wallpaper. These mirror Apple's private types: they are encoded
+// How Euphoria appears in System Settings, under Wallpaper and under Screen Saver. These mirror Apple's private types: they are encoded
 // here and decoded as the real ones, so a mismatch gives no entry rather than a crash.
 
 private enum Nothing: String, Codable { case nothing }
@@ -50,7 +50,8 @@ func settingsReply() -> AnyObject? {
                       localizedName: name, sortID: Identifier(id: "com.apple.wallpaper.aerials"))
     do {
         // Not secure coding: this swaps one class for another on purpose, on data made and read right here.
-        let data = try NSKeyedArchiver.archivedData(withRootObject: ModelsArchive(Models(desktop: Model(groups: [group]))), requiringSecureCoding: false)
+        let model = Model(groups: [group])
+        let data = try NSKeyedArchiver.archivedData(withRootObject: ModelsArchive(Models(desktop: model, screenSaver: model)), requiringSecureCoding: false)
         let reader = try NSKeyedUnarchiver(forReadingFrom: data)
         defer { reader.finishDecoding() }
         reader.requiresSecureCoding = false

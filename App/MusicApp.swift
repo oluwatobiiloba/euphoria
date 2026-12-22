@@ -38,13 +38,22 @@ enum MusicCommand: Sendable {
     case setVolume(Double)
 }
 
-enum MusicError: Error { case notAllowed, failed(String) }
+enum MusicError: Error {
+    case notAllowed, failed(String)
+    /// macOS is asking the person whether Euphoria may control the app.
+    case waitingForAnswer
+}
 
 /// Reads and controls the music apps with AppleScript, as Shelflife does. Scripts wait for the other app to
 /// answer, so they run on their own queue.
 final class MusicRemote: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.novacaneapp.Euphoria.music", qos: .userInitiated)
     private var compiled: [String: NSAppleScript] = [:] // only used on `queue`
+    private var asking: Set<MusicApp> = [] // only used on `queue`
+    /// Called when the person has answered macOS's question about an app.
+    private let answered: @Sendable () -> Void
+
+    init(answered: @escaping @Sendable () -> Void) { self.answered = answered }
 
     /// What the app is playing, or nil if it has nothing loaded. The app must already be running: asking opens it.
     func nowPlaying(in app: MusicApp) async throws -> NowPlaying? {
@@ -71,7 +80,35 @@ final class MusicRemote: @unchecked Sendable {
         case .seek(let position): "set player position to \(Int(position))"
         case .setVolume(let volume): "set sound volume to \(Int((volume * 100).rounded()))"
         }
+        if !app.isRunning, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.rawValue) {
+            let quietly = NSWorkspace.OpenConfiguration()
+            quietly.activates = false
+            _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: quietly)
+        }
         _ = try await run(script, in: app, keep: false)
+    }
+
+    /// A script gives up after a few seconds, and macOS takes its question away with it, so one who reads it first
+    /// could never answer in time. This asks without a limit, before any script runs.
+    private func askIfNeeded(for app: MusicApp) throws {
+        guard !asking.contains(app) else { throw MusicError.waitingForAnswer }
+        switch Self.permission(for: app, asking: false) {
+        case OSStatus(errAEEventNotPermitted): throw MusicError.notAllowed
+        case OSStatus(errAEEventWouldRequireUserConsent):
+            asking.insert(app)
+            DispatchQueue.global(qos: .userInitiated).async { [self] in
+                _ = Self.permission(for: app, asking: true)
+                queue.async { self.asking.remove(app) }
+                answered()
+            }
+            throw MusicError.waitingForAnswer
+        default: break
+        }
+    }
+
+    private static func permission(for app: MusicApp, asking: Bool) -> OSStatus {
+        let target = NSAppleEventDescriptor(bundleIdentifier: app.rawValue)
+        return AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, asking)
     }
 
     /// How loud this Mac is, from 0 to 1. Nil if its speakers can't say, as with some displays.
@@ -114,6 +151,7 @@ final class MusicRemote: @unchecked Sendable {
         let source = app.map { "with timeout of 5 seconds\ntell application id \"\($0.rawValue)\"\n\(body)\nend tell\nend timeout" } ?? body
         let answer: Answer = try await withCheckedThrowingContinuation { continuation in
             queue.async { [self] in
+                do { if let app { try askIfNeeded(for: app) } } catch { return continuation.resume(throwing: error) }
                 guard let script = compiled[source] ?? NSAppleScript(source: source) else { return continuation.resume(throwing: MusicError.failed("no script")) }
                 if keep { compiled[source] = script }
                 var problem: NSDictionary?

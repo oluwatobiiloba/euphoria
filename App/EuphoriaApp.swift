@@ -43,7 +43,7 @@ private struct MenuView: View {
         Button("Previous Track") { model.skip(forward: false) }
         Divider()
         Picker("Player", selection: $model.look.player) {
-            ForEach(Player.allCases.filter { !Player.africanChildhood.contains($0) }) { Text($0.name) }
+            ForEach(Player.classics) { Text($0.name) }
             Section("An African Childhood") { ForEach(Player.africanChildhood) { Text($0.name) } }
         }
         Picker("Finish", selection: $model.look.finish) {
@@ -56,6 +56,11 @@ private struct MenuView: View {
         Button("Background…") {
             openWindow(id: "background")
             NSApp.activate()
+        }
+        Picker("Screen Saver", selection: $model.screenSaver) {
+            Text("Same as Desktop").tag(Player?.none)
+            Section { ForEach(Player.classics) { Text($0.name).tag(Player?.some($0)) } }
+            Section("An African Childhood") { ForEach(Player.africanChildhood) { Text($0.name).tag(Player?.some($0)) } }
         }
         Divider()
         Picker("Hide Icons & Widgets", selection: $model.hideItems) { ForEach(HideItems.allCases) { Text($0.name) } }

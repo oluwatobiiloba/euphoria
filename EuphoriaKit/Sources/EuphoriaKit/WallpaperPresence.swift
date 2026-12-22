@@ -19,8 +19,32 @@ public enum WallpaperPresence {
         notify_post(changed)
     }
 
-    /// Called by the app. The wallpaper may have been stopped without a chance to say so.
-    public static var isShowing: Bool {
+    /// Called by the app. Euphoria may be the screen saver only, with another wallpaper on the desktop, and macOS
+    /// tells it that it is on the desktop then too, for a few seconds after the screen saver.
+    public static var isOnDesktop: Bool {
+        let choices = URL.applicationSupportDirectory.appending(path: "com.apple.wallpaper/Store/Index.plist")
+        return isShowing && (try? Data(contentsOf: choices)).map { isChosenForDesktop(in: $0) } ?? true
+    }
+
+    /// Looks through what macOS keeps of the person's choices. Each display and space may have a "Desktop" and an
+    /// "Idle" choice, or a "Linked" one for both. If that has changed, being shown at all has to be enough.
+    static func isChosenForDesktop(in choices: Data) -> Bool {
+        var isChosen = false, isReadable = false
+        func look(in value: Any, forDesktop: Bool) {
+            if let list = value as? [Any] { for item in list { look(in: item, forDesktop: forDesktop) } }
+            guard let record = value as? [String: Any] else { return }
+            if forDesktop, let provider = record["Provider"] as? String {
+                isReadable = true
+                if provider == "com.novacaneapp.EuphoriaWallpaper.Extension" { isChosen = true }
+            }
+            for (name, item) in record { look(in: item, forDesktop: forDesktop || name == "Desktop" || name == "Linked") }
+        }
+        look(in: (try? PropertyListSerialization.propertyList(from: choices, format: nil)) ?? [], forDesktop: false)
+        return isChosen || !isReadable
+    }
+
+    /// The wallpaper may have been stopped without a chance to say so.
+    static var isShowing: Bool {
         var process: UInt64 = 0
         notify_get_state(token, &process)
         return process != 0 && (kill(pid_t(process), 0) == 0 || errno == EPERM)

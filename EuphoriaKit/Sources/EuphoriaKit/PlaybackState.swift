@@ -46,11 +46,20 @@ public struct PlaybackState: Codable, Equatable, Sendable {
 public struct SharedState: Codable, Equatable, Sendable {
     public var playback: PlaybackState
     public var look: Look
+    /// The player to show as the screen saver, or nil for the one on the desktop.
+    public var screenSaver: Player?
     public var isScreenSaverOn = false
 
     public init(playback: PlaybackState = .nothing, look: Look = Look()) {
         self.playback = playback
         self.look = look
+    }
+
+    /// The screen saver's player has the finish it had when it was last on the desktop.
+    public func look(forScreenSaver: Bool) -> Look {
+        var look = look
+        if forScreenSaver, let screenSaver { look.player = screenSaver }
+        return look
     }
 
     public static let changed = "com.novacaneapp.Euphoria.state-changed"

@@ -19,6 +19,10 @@ public final class PlayerScene: @unchecked Sendable {
     public private(set) var followsSound = false
     /// Whether something in it moves even without music.
     public private(set) var neverRests = false
+    /// As a screen saver it doesn't stand still when the music does. Takes effect with the next `show`.
+    public var isScreenSaver = false
+    /// Whether it needs new `Moment`s without music, 20 times a second, because it is a screen saver.
+    public private(set) var isWandering = false
 
     private let world = CALayer()
     private let photo: CGImage
@@ -58,6 +62,7 @@ public final class PlayerScene: @unchecked Sendable {
         table.frame = space
         world.addSublayer(table)
         build()
+        if !neverRests { wanderingLight() }
     }
 
     public func show(_ moment: Moment) {
@@ -291,6 +296,44 @@ extension PlayerScene {
         }
         turnWithMusic(disc)
     }
+
+    /// A pool of light that wanders over the screen saver while no music plays. It is made of the shade around it,
+    /// because plain black darkens what is under it as real shade would, without a blend mode. An animation would
+    /// have the window server draw the whole screen again at the display's full rate, so it is moved from here.
+    private func wanderingLight() {
+        let screen = root.bounds, shade = CALayer()
+        shade.contents = Self.shade
+        shade.bounds = CGRect(x: 0, y: 0, width: screen.width * 2.4, height: screen.height * 2.4)
+        shade.position = CGPoint(x: screen.midX, y: screen.midY)
+        shade.opacity = 0
+        root.addSublayer(shade)
+        updates.append { [unowned self] moment in
+            isWandering = isScreenSaver && !moment.playback.isPlaying
+            if isWandering { // two times that don't fit into each other, so the path takes long to repeat
+                shade.position = CGPoint(x: screen.midX + screen.width * 0.3 * sin(moment.time * 2 * .pi / 31),
+                                         y: screen.midY + screen.height * 0.22 * sin(moment.time * 2 * .pi / 19))
+            }
+            let goal: Float = isWandering ? 1 : 0
+            guard goal != shade.opacity else { return }
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = shade.presentation()?.opacity ?? shade.opacity
+            fade.duration = isWandering ? 3 : 0.8
+            shade.opacity = goal
+            shade.add(fade, forKey: "fade")
+        }
+    }
+
+    /// Clear in the middle and darker outwards. It is soft enough to be drawn small.
+    private static let shade: CGImage? = {
+        let width = 480, height = 316, clear = 0.0, dark = 0.5
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB, bitmapInfo: pixelLayout) else { return nil }
+        let steps = (0...16).map { CGFloat($0) / 16 }
+        let colours = steps.map { step in hex(0x000000, clear + (dark - clear) * step * step * (3 - 2 * step)) }
+        guard let gradient = CGGradient(colorsSpace: sRGB, colors: colours as CFArray, locations: steps) else { return nil }
+        let middle = CGPoint(x: width / 2, y: height / 2)
+        context.drawRadialGradient(gradient, startCenter: middle, startRadius: 20, endCenter: middle, endRadius: 150, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        return context.makeImage()
+    }()
 
     // MARK: Building blocks
 

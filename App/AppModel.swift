@@ -46,7 +46,7 @@ final class AppModel {
         }
     }
 
-    private(set) var isWallpaperShowing = WallpaperPresence.isShowing
+    private(set) var isWallpaperShowing = WallpaperPresence.isOnDesktop
     var isFollowingMusic: Bool { track != nil }
 
     private var loginItem = SMAppService.mainApp.status
@@ -66,7 +66,7 @@ final class AppModel {
 
     private let desktopItems = DesktopItems()
     private var tidying: Task<Void, Never>?
-    private let music = MusicRemote()
+    @ObservationIgnored private lazy var music = MusicRemote { [weak self] in Task { await self?.refresh() } }
     @ObservationIgnored private var airPlay: AirPlay?
     private var isAirPlay = false
     private var track: String?
@@ -90,6 +90,17 @@ final class AppModel {
         }
     }
 
+    /// The player to show as the screen saver, or nil for the one on the desktop.
+    var screenSaver: Player? {
+        get { state.screenSaver }
+        set {
+            guard newValue != state.screenSaver else { return }
+            state.screenSaver = newValue
+            log.notice("screen saver: \(newValue?.rawValue ?? "same as desktop", privacy: .public)")
+            publish()
+        }
+    }
+
     init() {
         state.playback = .nothing
         state.isScreenSaverOn = false
@@ -101,34 +112,40 @@ final class AppModel {
         listen(to: .default, NSApplication.didChangeScreenParametersNotification.rawValue) { $0.placeControls() }
         // Nothing moves the wallpaper on without the app, so it shouldn't look as if it were still playing.
         listen(to: .default, NSApplication.willTerminateNotification.rawValue) {
-            $0.update { $0 = .nothing }
+            $0.state.playback = .nothing
+            $0.state.isScreenSaverOn = true // nobody will say when it starts, so it has to be drawn as if it had
+            $0.publish()
             $0.tidying?.cancel()
             $0.desktopItems.setHidden(false)
         }
         let system = DistributedNotificationCenter.default()
         listen(to: system, "com.apple.screenIsLocked") { $0.isLocked = true; $0.placeControls() }
         listen(to: system, "com.apple.screenIsUnlocked") { $0.isLocked = false; $0.placeControls() }
-        listen(to: system, "com.apple.screensaver.didstart") { $0.state.isScreenSaverOn = true; $0.publish() }
-        listen(to: system, "com.apple.screensaver.didstop") { $0.state.isScreenSaverOn = false; $0.publish() }
+        listen(to: system, "com.apple.screensaver.didstart") { $0.setScreenSaver(isOn: true) }
+        listen(to: system, "com.apple.screensaver.didstop") { $0.setScreenSaver(isOn: false) }
         // It can also be changed in System Settings.
         for moment in [NSMenu.didBeginTrackingNotification, NSApplication.didBecomeActiveNotification] {
             listen(to: .default, moment.rawValue) { $0.loginItem = SMAppService.mainApp.status }
         }
-        observeSystemNotification(WallpaperPresence.changed) { [weak self] in
-            self?.isWallpaperShowing = WallpaperPresence.isShowing
-            self?.placeControls()
-            self?.tidyDesktop()
-        }
+        observeSystemNotification(WallpaperPresence.changed) { [weak self] in self?.followWallpaper() }
         tidyDesktop()
         for app in MusicApp.allCases { listen(to: system, app.notification) { model in Task { await model.refresh() } } }
         Task { [weak self] in
             while let self {
                 await refresh()
                 followLight()
+                // macOS may have written down the choice only after showing it.
+                if isWallpaperShowing != WallpaperPresence.isOnDesktop { followWallpaper() }
                 // Track changes arrive as notifications. This catches the rest, such as seeking inside the app.
                 try? await Task.sleep(for: .seconds(state.playback.isPlaying ? 3 : 8))
             }
         }
+    }
+
+    private func followWallpaper() {
+        isWallpaperShowing = WallpaperPresence.isOnDesktop
+        placeControls()
+        tidyDesktop()
     }
 
     private func followLight() { look.light = light ?? .outside() }
@@ -148,6 +165,8 @@ final class AppModel {
                 guard let found = try await music.nowPlaying(in: app) else { continue }
                 if best == nil || found.isPlaying && best?.isPlaying == false { best = found }
                 if found.isPlaying { break }
+            } catch MusicError.waitingForAnswer {
+                continue
             } catch MusicError.notAllowed {
                 blocked = app
             } catch {
@@ -277,6 +296,7 @@ final class AppModel {
         quietUntil = .now + 0.6
         Task {
             do { try await music.send(command, to: target) }
+            catch MusicError.waitingForAnswer {}
             catch MusicError.notAllowed { blockedApp = target }
             catch { log.error("\(target.name, privacy: .public) did not take the command: \(error, privacy: .public)") }
             try? await Task.sleep(for: .seconds(0.7))
@@ -309,7 +329,7 @@ final class AppModel {
     /// Hides or shows the desktop's icons and widgets as chosen, and only while the wallpaper is showing.
     /// They wait a little before coming back, so they don't flash between songs.
     private func tidyDesktop(afterPause: Bool = true) {
-        let hide = WallpaperPresence.isShowing && (hideItems == .always || hideItems == .whilePlaying && state.playback.isPlaying)
+        let hide = isWallpaperShowing && (hideItems == .always || hideItems == .whilePlaying && state.playback.isPlaying)
         tidying?.cancel()
         guard !hide, afterPause else { return desktopItems.setHidden(hide) }
         tidying = Task {
@@ -319,6 +339,13 @@ final class AppModel {
     }
 
     // MARK: Telling the wallpaper
+
+    /// On a locked Mac the screen saver stays behind the password field, and its player can be used.
+    private func setScreenSaver(isOn: Bool) {
+        state.isScreenSaverOn = isOn
+        publish()
+        if state.look(forScreenSaver: true).player != look.player { placeControls() }
+    }
 
     private func update(_ change: (inout PlaybackState) -> Void) {
         let old = state.playback
@@ -335,9 +362,9 @@ final class AppModel {
     private func placeControls() {
         for window in windows { window.close() }
         windows = []
-        guard WallpaperPresence.isShowing else { return }
+        guard isWallpaperShowing else { return }
         for screen in NSScreen.screens {
-            for control in look.player.controls { // later ones go on top: the jog player's button is inside its wheel
+            for control in state.look(forScreenSaver: state.isScreenSaverOn).player.controls { // later ones go on top: the jog player's button is inside its wheel
                 let window = ControlWindow(control, on: screen) { [weak self] in self?.handle($0, on: control) }
                 window.orderFrontRegardless()
                 windows.append(window)

@@ -6,6 +6,7 @@ public enum Player: String, CaseIterable, Codable, Identifiable, Sendable {
     case torch, trans, tele, gram
 
     public static let africanChildhood: [Player] = [.torch, .trans, .tele, .gram]
+    public static let classics = allCases.filter { !africanChildhood.contains($0) }
 
     public var id: Self { self }
 

@@ -52,6 +52,22 @@ import Testing
         #expect(SharedState.read(from: folder.appending(path: "missing")) == nil)
     }
 
+    @Test func theScreenSaverMayHaveItsOwnPlayer() throws {
+        var look = Look(player: .tape, finish: 3, light: .night)
+        look.player = .hifi
+        look.finish = 2
+        var state = SharedState(look: look)
+        #expect(state.look(forScreenSaver: true) == look && state.look(forScreenSaver: false) == look)
+        state.screenSaver = .tape
+        #expect(state.look(forScreenSaver: false) == look)
+        let saver = state.look(forScreenSaver: true)
+        #expect(saver.player == .tape && saver.finish == 3 && saver.light == .night)
+        // A file from before there was a choice.
+        var old = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: Any])
+        old["screenSaver"] = nil
+        #expect(try JSONDecoder().decode(SharedState.self, from: JSONSerialization.data(withJSONObject: old)).screenSaver == nil)
+    }
+
     @Test func eachPlayerKeepsItsOwnFinish() {
         var look = Look(player: .boom, finish: 2)
         look.player = .phone
@@ -60,6 +76,24 @@ import Testing
         #expect(look.finish == 3)
         look.player = .boom
         #expect(look.finish == 2)
+    }
+}
+
+@Suite struct WallpaperPresenceTests {
+    private func choices(_ record: [String: String]) throws -> Data {
+        let full = record.mapValues { ["Content": ["Choices": [["Provider": $0, "Files": []] as [String: Any]]]] }
+        return try PropertyListSerialization.data(fromPropertyList: ["AllSpacesAndDisplays": full, "Displays": [String: Any](), "Spaces": ["": ["Displays": ["1": full]]]], format: .binary, options: 0)
+    }
+
+    @Test func knowsTheDesktopFromTheScreenSaver() throws {
+        let ours = "com.novacaneapp.EuphoriaWallpaper.Extension", apple = "com.apple.wallpaper.choice.sequoia"
+        #expect(WallpaperPresence.isChosenForDesktop(in: try choices(["Linked": ours])))
+        #expect(WallpaperPresence.isChosenForDesktop(in: try choices(["Desktop": ours, "Idle": apple])))
+        #expect(!WallpaperPresence.isChosenForDesktop(in: try choices(["Desktop": apple, "Idle": ours])))
+        #expect(!WallpaperPresence.isChosenForDesktop(in: try choices(["Linked": apple])))
+        // A file that can't be understood doesn't take the buttons away.
+        #expect(WallpaperPresence.isChosenForDesktop(in: Data("?".utf8)))
+        #expect(WallpaperPresence.isChosenForDesktop(in: try choices([:])))
     }
 }
 
@@ -223,6 +257,43 @@ import Testing
                 try data.write(to: URL(filePath: folder).appending(path: "\(player.rawValue)-\(light.rawValue).png"))
             }
         }
+    }
+
+    /// While music plays the screen saver looks like the desktop. In silence, a pool of light lies on it.
+    @Test(arguments: Player.allCases) func theScreenSaverHasWanderingLight(player: Player) throws {
+        let size = CGSize(width: 900, height: 591), scene = try #require(PlayerScene(look: Look(player: player, finish: 0), size: size, scale: 1))
+        let middle = Date(timeIntervalSinceReferenceDate: 31 * 19 * 1_400_000) // when the light passes the middle of the screen
+        func brightness(isScreenSaver: Bool, isPlaying: Bool) throws -> (middle: Double, corner: Double) {
+            var track = Self.track
+            track.isPlaying = isPlaying
+            scene.isScreenSaver = isScreenSaver
+            track.setPosition(26, at: middle)
+            scene.show(Moment(track, levels: Levels(), artwork: Artwork.image(for: track), at: middle))
+            let still = CIImage(ioSurface: try #require(scene.snapshot())), bitmap = NSBitmapImageRep(ciImage: still)
+            if isScreenSaver, !isPlaying, let folder = ProcessInfo.processInfo.environment["SNAPSHOTS"] {
+                try bitmap.representation(using: .png, properties: [:])!.write(to: URL(filePath: folder).appending(path: "saver-\(player.rawValue).png"))
+            }
+            func average(_ xs: Range<Int>, _ ys: Range<Int>) -> Double {
+                let points = stride(from: xs.lowerBound, to: xs.upperBound, by: 5).flatMap { x in stride(from: ys.lowerBound, to: ys.upperBound, by: 5).map { (x, $0) } }
+                return points.map { bitmap.colorAt(x: $0, y: $1)!.brightnessComponent }.reduce(0, +) / Double(points.count)
+            }
+            return (average(400..<500, 250..<340), average(0..<60, 0..<60))
+        }
+        let desktop = try brightness(isScreenSaver: false, isPlaying: false), silent = try brightness(isScreenSaver: true, isPlaying: false)
+        let playing = try brightness(isScreenSaver: true, isPlaying: true), desktopPlaying = try brightness(isScreenSaver: false, isPlaying: true)
+        #expect(abs(playing.corner - desktopPlaying.corner) < 0.005)
+        // It moves while it can be seen, and only then.
+        func places(isPlaying: Bool) -> Set<CGPoint> {
+            var track = Self.track
+            track.isPlaying = isPlaying
+            scene.isScreenSaver = true
+            return Set((1...5).map { scene.show(Moment(track, levels: Levels(), artwork: Artwork.image(for: track), at: track.measuredAt + Double($0))); return scene.root.sublayers!.last!.position })
+        }
+        #expect(places(isPlaying: false).count == (player == .hearth ? 1 : 5) && scene.isWandering == (player != .hearth))
+        #expect(places(isPlaying: true).count == 1 && !scene.isWandering)
+        if player == .hearth { return #expect(abs(silent.corner - desktop.corner) < 0.02) } // its fire is enough
+        #expect(silent.corner < desktop.corner * 0.75, "\(silent.corner) \(desktop.corner)")
+        #expect(silent.middle > desktop.middle * 0.9, "\(silent.middle) \(desktop.middle)")
     }
 
     @Test func artworkIsTheRightWayUpEverywhere() throws {

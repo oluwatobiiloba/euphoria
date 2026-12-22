@@ -14,7 +14,7 @@ final class Surfaces: @unchecked Sendable {
         var size = CGSize(width: 1512, height: 982)
         var scale: CGFloat = 2
         var isActive = true
-        /// macOS keeps one of these ready for the screen saver, next to the one on the desktop.
+        /// macOS keeps one of these ready for the screen saver, next to the one on the desktop, or uses that one.
         var isForScreenSaver = false
         var scene: PlayerScene?
         var removal: DispatchWorkItem?
@@ -100,7 +100,7 @@ final class Surfaces: @unchecked Sendable {
             if [old.playback.title, old.playback.artist, old.playback.artwork] != [new.playback.title, new.playback.artist, new.playback.artwork] {
                 artwork = Artwork.image(for: new.playback)
             }
-            if old.look != new.look { for id in surfaces.keys { buildScene(id) } }
+            for (id, surface) in surfaces where surface.scene?.look != new.look(forScreenSaver: surface.isForScreenSaver) { buildScene(id) }
             drawFrame()
             keepTime()
         }
@@ -113,19 +113,25 @@ final class Surfaces: @unchecked Sendable {
         let size = request.size ?? surface.size, scale = request.scale ?? surface.scale
         if let activity = request.activity { surface.isActive = activity == "active" }
         if let mode = request.mode { surface.isForScreenSaver = mode == "idle" }
-        let isNew = surface.scene == nil || size != surface.size || scale != surface.scale
+        let isNew = surface.scene?.look != state.look(forScreenSaver: surface.isForScreenSaver) || size != surface.size || scale != surface.scale
         surface.size = size
         surface.scale = scale
         surfaces[request.id] = surface
-        if isNew { buildScene(request.id) }
+        if isNew {
+            buildScene(request.id)
+        } else if let scene = surface.scene, scene.isScreenSaver != surface.isForScreenSaver {
+            scene.isScreenSaver = surface.isForScreenSaver
+            drawFrame()
+        }
         keepTime()
     }
 
     /// Puts the chosen player on a surface, fading from the one before.
     private func buildScene(_ id: UUID) {
         guard let surface = surfaces[id] else { return }
-        guard let scene = PlayerScene(look: state.look, size: surface.size, scale: surface.scale) else { return log.error("could not build the scene") }
+        guard let scene = PlayerScene(look: state.look(forScreenSaver: surface.isForScreenSaver), size: surface.size, scale: surface.scale) else { return log.error("could not build the scene") }
         let old = surface.scene
+        scene.isScreenSaver = surface.isForScreenSaver
         surfaces[id]?.scene = scene
         surfaces[id]?.still = nil
         commit {
@@ -148,7 +154,7 @@ final class Surfaces: @unchecked Sendable {
         let moment = Moment(state.playback, levels: levels, artwork: artwork, at: now)
         // A screen saver nobody is looking at only needs to stay roughly right.
         frame += 1
-        let includesScreenSaver = state.isScreenSaverOn || frame % 10 == 0 || !isPlaying
+        let includesScreenSaver = state.isScreenSaverOn || frame % 10 == 0 || (clock?.interval ?? 1) > 0.1
         commit {
             for surface in surfaces.values where surface.isActive && (includesScreenSaver || !surface.isForScreenSaver) { surface.scene?.show(moment) }
         }
@@ -157,13 +163,12 @@ final class Surfaces: @unchecked Sendable {
     /// Draws 30 times a second while something moves with the sound, about 3 times while only the time and
     /// title change, and not at all while the music is paused. A fire burns whether there is music or not.
     private func keepTime() {
-        let visible = surfaces.values.filter(\.isActive), followsSound = visible.contains { $0.scene?.followsSound == true }
+        let ready = surfaces.values.filter(\.isActive), visible = ready.filter { state.isScreenSaverOn || !$0.isForScreenSaver }
         var interval: TimeInterval?
-        if !visible.isEmpty {
-            if visible.contains(where: { $0.scene?.neverRests == true }) { interval = 1.0 / 30 }
-            else if followsSound, state.playback.isPlaying || !levels.isSilent { interval = 1.0 / 30 }
-            else if state.playback.isPlaying { interval = Moment.stepDuration }
-        }
+        if visible.contains(where: { $0.scene?.neverRests == true }) { interval = 1.0 / 30 }
+        else if visible.contains(where: { $0.scene?.followsSound == true }), state.playback.isPlaying || !levels.isSilent { interval = 1.0 / 30 }
+        else if visible.contains(where: { $0.scene?.isWandering == true }) { interval = 1.0 / 20 }
+        else if ready.contains(where: { state.playback.isPlaying || $0.scene?.neverRests == true }) { interval = Moment.stepDuration }
         guard interval != clock?.interval else { return }
         clock?.timer.cancel()
         clock = nil
