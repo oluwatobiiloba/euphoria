@@ -10,12 +10,12 @@ screen, so a macOS update can break it, and it can't go in the Mac App Store.
 
 This is a beta, tested on one Mac so far. It needs an Apple silicon Mac.
 
-1. Download the newest `Euphoria-….zip` from [Releases](https://github.com/oluwatobiiloba/euphoria/releases) and unzip it.
-2. Move Euphoria to your Applications folder and open it.
+1. **[Download Euphoria](https://github.com/oluwatobiiloba/euphoria/releases/download/v0.1.1/Euphoria-0.1.1.dmg)** and open the file.
+2. Drag Euphoria into Applications, then open it from there.
 3. Follow the welcome window: choose **Euphoria** in System Settings > Wallpaper, and allow it to control your
    music app. After that, Euphoria is in the menu bar.
 
-Something wrong? Please [open an issue](https://github.com/oluwatobiiloba/euphoria/issues) with your macOS version.
+All versions are under [Releases](https://github.com/oluwatobiiloba/euphoria/releases). Something wrong? Please [open an issue](https://github.com/oluwatobiiloba/euphoria/issues) with your macOS version.
 
 ## Build
 

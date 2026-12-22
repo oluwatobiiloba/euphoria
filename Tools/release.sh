@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds a signed, notarized Euphoria.zip for a GitHub release, in build/release. It publishes nothing, and it
+# Builds a signed, notarized disk image of Euphoria for a GitHub release, in build/release. It publishes nothing, and it
 # leaves the Euphoria in build/ and the wallpaper alone.
 #
 # One-time setup (needs a paid Apple Developer Program membership):
@@ -51,6 +51,12 @@ sign "$helper"
 sign --entitlements App/Euphoria.entitlements "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 
+# Before the slow part, so that a problem shows at once. dmgbuild lays out the window without opening Finder.
+python3 -m venv "$work/venv"
+"$work/venv/bin/pip" install -q --disable-pip-version-check dmgbuild==1.6.5 ds-store==1.3.1 mac-alias==2.2.2
+mkdir "$work/art"
+swift Tools/dmg/background.swift "$work/art"
+
 if [[ -z "${SKIP_NOTARIZE:-}" ]]; then
   ditto -c -k --keepParent "$app" "$work/notarize.zip"
   echo "Sending to Apple for notarization. This usually takes a few minutes."
@@ -59,9 +65,18 @@ if [[ -z "${SKIP_NOTARIZE:-}" ]]; then
   spctl --assess --type execute --verbose=2 "$app"
 fi
 
+name="Euphoria-$version.dmg"
+"$work/venv/bin/dmgbuild" -s Tools/dmg/settings.py -D app="$app" -D art="$work/art" Euphoria "$work/$name"
+codesign --force --timestamp --sign "$identity" "$work/$name"
+if [[ -z "${SKIP_NOTARIZE:-}" ]]; then
+  echo "Sending the disk image to Apple."
+  xcrun notarytool submit "$work/$name" --keychain-profile "$profile" --wait
+  xcrun stapler staple "$work/$name"
+  spctl --assess --type open --context context:primary-signature --verbose=2 "$work/$name"
+fi
+
 rm -rf "$out"
 mkdir -p "$out"
-zip="$out/Euphoria-$version.zip"
-ditto -c -k --sequesterRsrc --keepParent "$app" "$zip"
-(cd "$out" && shasum -a 256 "${zip:t}" | tee "${zip:t}.sha256")
-echo "Ready: $PWD/$zip"
+mv "$work/$name" "$out/$name"
+(cd "$out" && shasum -a 256 "$name" | tee "$name.sha256")
+echo "Ready: $PWD/$out/$name"

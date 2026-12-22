@@ -4,9 +4,10 @@ import AppKit
 enum WallpaperRegistration {
     private static let identifier = "com.novacaneapp.EuphoriaWallpaper.Extension"
 
-    /// macOS runs a downloaded app from a hidden temporary copy until the person moves it in Finder. A wallpaper
-    /// registered from there would be gone the next time.
+    /// macOS runs a downloaded app from a hidden temporary copy until the person moves it in Finder, and the app may
+    /// also be opened inside its disk image. A wallpaper registered from either would be gone the next time.
     static let mustMoveFirst = Bundle.main.bundlePath.contains("/AppTranslocation/")
+        || (try? Bundle.main.bundleURL.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly == true
 
     /// Only registers if macOS doesn't already have this copy. Registering again, even with nothing changed,
     /// makes macOS stop the wallpaper that is showing. After an update there is no way round that, so
