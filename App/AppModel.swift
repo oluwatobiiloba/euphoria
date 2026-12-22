@@ -8,7 +8,7 @@ final class AppModel {
     private(set) var state = SharedState.read() ?? SharedState()
     /// Why nothing is playing, if there is something the person can do about it.
     private(set) var blockedApp: MusicApp?
-    /// The app the controls go to.
+    /// The app the controls go to, unless the music comes over AirPlay.
     private(set) var source = UserDefaults.standard.string(forKey: "source").flatMap(MusicApp.init)
 
     /// The chosen light, or nil to follow the time of day.
@@ -67,6 +67,8 @@ final class AppModel {
     private let desktopItems = DesktopItems()
     private var tidying: Task<Void, Never>?
     private let music = MusicRemote()
+    @ObservationIgnored private var airPlay: AirPlay?
+    private var isAirPlay = false
     private var track: String?
     private var isLocked = false
     private var windows: [ControlWindow] = []
@@ -94,6 +96,7 @@ final class AppModel {
         state.look.light = light ?? .outside()
         publish()
         Task { await WallpaperRegistration.registerIfNeeded() }
+        airPlay = AirPlay { [weak self] in Task { await self?.refresh() } }
         listen(to: .default, NSApplication.didFinishLaunchingNotification.rawValue) { $0.placeControls() }
         listen(to: .default, NSApplication.didChangeScreenParametersNotification.rawValue) { $0.placeControls() }
         // Nothing moves the wallpaper on without the app, so it shouldn't look as if it were still playing.
@@ -151,18 +154,25 @@ final class AppModel {
                 log.error("could not read \(app.name, privacy: .public): \(error, privacy: .public)")
             }
         }
+        // If nothing is playing, what was shown last stays.
+        if var song = airPlay?.now, best == nil || best?.isPlaying == false && (song.isPlaying || isAirPlay) {
+            song.volume = await music.macVolume()
+            best = song
+        }
         guard !isTurning, Date.now > quietUntil else { return }
         blockedApp = best == nil ? blocked : nil
         guard let best else {
             track = nil
+            isAirPlay = false
             var nothing = PlaybackState.nothing
             nothing.volume = state.playback.volume
             if state.playback.title != nothing.title || state.playback.isPlaying { update { $0 = nothing } }
             return
         }
-        if source != best.app {
-            source = best.app
-            UserDefaults.standard.set(best.app.rawValue, forKey: "source")
+        isAirPlay = best.source == .airPlay
+        if case .app(let app) = best.source, source != app {
+            source = app
+            UserDefaults.standard.set(app.rawValue, forKey: "source")
         }
         let isNew = best.track != track
         update { playback in
@@ -172,7 +182,7 @@ final class AppModel {
                 playback.artwork = nil
             }
             playback.duration = best.duration
-            playback.volume = best.volume
+            playback.volume = best.volume ?? playback.volume
             // Answers lag by a varying moment. Following each one would make the reels and bars twitch.
             if isNew || playback.isPlaying != best.isPlaying || abs(playback.position(at: .now) - best.position) > 1.2 {
                 playback.isPlaying = best.isPlaying
@@ -188,14 +198,14 @@ final class AppModel {
     private func loadArtwork(of playing: NowPlaying) async {
         // A song that is still loading may not have its artwork yet.
         var data: Data?
-        for wait in [0, 2, 5, 10] {
+        for wait in [0, 1, 2, 5, 10] {
             try? await Task.sleep(for: .seconds(wait))
             guard playing.track == track else { return }
-            data = await music.artwork(for: playing)
+            data = if playing.source == .airPlay { airPlay?.artwork(for: playing) } else { await music.artwork(for: playing) }
             if data?.isEmpty == false { break }
         }
         guard playing.track == track else { return }
-        guard let data, !data.isEmpty else { return log.notice("\(playing.app.name, privacy: .public) has no artwork for this track") }
+        guard let data, !data.isEmpty else { return log.notice("\(playing.source.name, privacy: .public) has no artwork for this track") }
         let folder = SharedState.folder, files = FileManager.default, name = "artwork-\(UUID().uuidString)"
         do {
             try data.write(to: folder.appending(path: name), options: .atomic)
@@ -257,6 +267,7 @@ final class AppModel {
     }
 
     private func send(_ command: MusicCommand) {
+        if isAirPlay { return sendOverAirPlay(command) }
         // With nothing open, Play opens the app that was used last. The other buttons do nothing.
         let app = MusicApp.allCases.first { $0 == source && $0.isRunning } ?? MusicApp.allCases.first(where: \.isRunning)
         let target: MusicApp
@@ -268,6 +279,26 @@ final class AppModel {
             do { try await music.send(command, to: target) }
             catch MusicError.notAllowed { blockedApp = target }
             catch { log.error("\(target.name, privacy: .public) did not take the command: \(error, privacy: .public)") }
+            try? await Task.sleep(for: .seconds(0.7))
+            await refresh()
+        }
+    }
+
+    /// The buttons go back to the device that is playing. The volume is this Mac's own, since the music plays here.
+    private func sendOverAirPlay(_ command: MusicCommand) {
+        quietUntil = .now + 0.6
+        switch command {
+        case .playPause: airPlay?.send(.toggle)
+        case .next: airPlay?.send(.next)
+        case .previous: airPlay?.send(.previous)
+        case .seek(let position): airPlay?.send(.seek(position))
+        case .setVolume(let volume):
+            Task {
+                do { try await music.setMacVolume(volume) }
+                catch { log.error("could not set the Mac's volume: \(error, privacy: .public)") }
+            }
+        }
+        Task {
             try? await Task.sleep(for: .seconds(0.7))
             await refresh()
         }

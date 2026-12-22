@@ -7,7 +7,13 @@ The lock screen window (`App/LockScreenSpace.swift`) uses the technique from **S
 (https://github.com/Lakr233/SkyLightWindow) and **Coverlock** by krabduke
 (https://github.com/PKrutaa/music-wallpaper-macos).
 
-All are under the MIT License:
+Following music that arrives over AirPlay (`App/AirPlay.swift`) uses the technique from **mediaremote-adapter** by
+Jonas van den Berg (https://github.com/ungive/mediaremote-adapter). None of its code is included.
+
+In-app updates are by **Sparkle** (https://github.com/sparkle-project/Sparkle), whose licences are inside
+Euphoria.app, in `Contents/Resources/Sparkle-LICENSE.txt`.
+
+The others are under the MIT License:
 
 - LiveWall: Copyright (c) 2026 Oleg Churkin
 - Phosphene: Copyright (c) 2026 kageroumado

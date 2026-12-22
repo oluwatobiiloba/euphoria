@@ -11,15 +11,25 @@ enum MusicApp: String, CaseIterable, Sendable {
     var notification: String { self == .spotify ? "com.spotify.client.PlaybackStateChanged" : "com.apple.Music.playerInfo" }
 }
 
+enum MusicSource: Equatable, Sendable {
+    case app(MusicApp)
+    /// Another device, playing on this Mac.
+    case airPlay
+
+    var name: String { if case .app(let app) = self { app.name } else { "AirPlay" } }
+}
+
 struct NowPlaying: Sendable {
-    let app: MusicApp
+    let source: MusicSource
     let title, artist, album: String
     let isPlaying: Bool
-    let duration, position: TimeInterval
-    let volume: Double
+    let duration: TimeInterval
+    var position: TimeInterval
+    /// Nil if it isn't known.
+    var volume: Double?
     let artworkURL: URL?
 
-    var track: String { [app.rawValue, title, artist, album].joined(separator: "\n") }
+    var track: String { [source.name, title, artist, album].joined(separator: "\n") }
 }
 
 enum MusicCommand: Sendable {
@@ -47,7 +57,7 @@ final class MusicRemote: @unchecked Sendable {
                 duration of current track, player position, sound volume, coverAddress}
             """, in: app)
         guard answer.count == 8, let title = answer[1].stringValue else { return nil }
-        return NowPlaying(app: app, title: title, artist: answer[2].stringValue ?? "", album: answer[3].stringValue ?? "", isPlaying: answer[0].booleanValue,
+        return NowPlaying(source: .app(app), title: title, artist: answer[2].stringValue ?? "", album: answer[3].stringValue ?? "", isPlaying: answer[0].booleanValue,
                           duration: answer[4].doubleValue / (app == .spotify ? 1000 : 1), position: answer[5].doubleValue, volume: answer[6].doubleValue / 100,
                           artworkURL: answer[7].stringValue.flatMap(URL.init))
     }
@@ -64,8 +74,18 @@ final class MusicRemote: @unchecked Sendable {
         _ = try await run(script, in: app, keep: false)
     }
 
+    /// How loud this Mac is, from 0 to 1. Nil if its speakers can't say, as with some displays.
+    func macVolume() async -> Double? {
+        guard let answer = try? await run("return {output volume of (get volume settings)}", in: nil).first, answer.descriptorType != typeType else { return nil }
+        return answer.doubleValue / 100
+    }
+
+    func setMacVolume(_ volume: Double) async throws {
+        _ = try await run("set volume output volume \(Int((volume * 100).rounded()))", in: nil, keep: false)
+    }
+
     func artwork(for track: NowPlaying) async -> Data? {
-        if track.app == .music {
+        if track.source == .app(.music) {
             do {
                 // Some songs only give their artwork in the second form.
                 return try await run("""
@@ -89,8 +109,9 @@ final class MusicRemote: @unchecked Sendable {
 
     private struct Answer: @unchecked Sendable { let items: [NSAppleEventDescriptor] }
 
-    private func run(_ body: String, in app: MusicApp, keep: Bool = true) async throws -> [NSAppleEventDescriptor] {
-        let source = "with timeout of 5 seconds\ntell application id \"\(app.rawValue)\"\n\(body)\nend tell\nend timeout"
+    /// Without an app, this asks nothing of anyone else and needs no permission.
+    private func run(_ body: String, in app: MusicApp?, keep: Bool = true) async throws -> [NSAppleEventDescriptor] {
+        let source = app.map { "with timeout of 5 seconds\ntell application id \"\($0.rawValue)\"\n\(body)\nend tell\nend timeout" } ?? body
         let answer: Answer = try await withCheckedThrowingContinuation { continuation in
             queue.async { [self] in
                 guard let script = compiled[source] ?? NSAppleScript(source: source) else { return continuation.resume(throwing: MusicError.failed("no script")) }

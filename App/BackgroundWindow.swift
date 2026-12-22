@@ -22,18 +22,17 @@ struct BackgroundWindow: View {
         "A cosy living room with lace curtains and family photos",
     ]
 
+    private static var whereCreated: String {
+        if #available(macOS 27, *) { "Image Playground creates pictures on Apple's Private Cloud Compute servers, so what you describe is sent there." }
+        else { "Image Playground creates pictures on this Mac. If you pick a ChatGPT style, what you describe is sent to OpenAI." }
+    }
+
     /// Image Playground starts on these as soon as it opens, before anyone can change them, so they are only
     /// ever what the person asked for. With none, it opens empty and shows its own suggestions.
     private var concepts: [ImagePlaygroundConcept] {
         let idea = idea.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !idea.isEmpty else { return [] }
         return [.text(idea)] + (hasTable ? [.text("An empty tabletop in the foreground, seen from the front")] : [])
-    }
-
-    private var size: ImagePlaygroundOptions {
-        var options = ImagePlaygroundOptions()
-        options.sizeSpecification = .closest(to: NSScreen.main?.frame.size ?? CGSize(width: 1600, height: 1000))
-        return options
     }
 
     var body: some View {
@@ -68,8 +67,7 @@ struct BackgroundWindow: View {
             }
             .disabled(!canCreate)
             Button("Choose a Picture…", systemImage: "photo") { isChoosing = true }
-            Text(canCreate
-                ? "Image Playground creates pictures on Apple's Private Cloud Compute servers, so what you describe is sent there. Pictures you choose yourself stay on this Mac."
+            Text(canCreate ? Self.whereCreated + " Pictures you choose yourself stay on this Mac."
                 : "Image Playground needs Apple Intelligence, which is off or not available on this Mac. You can still choose a picture.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -78,7 +76,7 @@ struct BackgroundWindow: View {
         .padding(20)
         .frame(width: 560)
         .imagePlaygroundSheet(isPresented: $isCreating, concepts: concepts, onCompletion: use)
-        .imagePlaygroundOptions(size)
+        .screenShapedImagePlayground()
         .ordinaryAppWhileOpen()
         .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.image]) { result in
             switch result {
@@ -94,6 +92,20 @@ struct BackgroundWindow: View {
 
     private func use(_ picture: URL) {
         do { try model.setOwnPicture(picture) } catch { problem = error.localizedDescription }
+    }
+}
+
+private extension View {
+    /// Asks Image Playground for a picture shaped like the screen. Before macOS 27 it can't be asked, and the
+    /// wallpaper crops what it makes.
+    @ViewBuilder func screenShapedImagePlayground() -> some View {
+        if #available(macOS 27, *) {
+            var options = ImagePlaygroundOptions()
+            let _ = options.sizeSpecification = .closest(to: NSScreen.main?.frame.size ?? CGSize(width: 1600, height: 1000))
+            imagePlaygroundOptions(options)
+        } else {
+            self
+        }
     }
 }
 

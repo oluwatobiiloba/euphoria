@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "EuphoriaKit",
-    platforms: [.macOS("27.0")],
+    platforms: [.macOS("26.0")],
     products: [.library(name: "EuphoriaKit", targets: ["EuphoriaKit"])],
     targets: [
         // Shared by the app and the wallpaper: where things are in a scene, what is playing, and how it is drawn.

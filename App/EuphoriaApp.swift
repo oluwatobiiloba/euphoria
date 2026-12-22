@@ -9,9 +9,10 @@ let log = Logger(subsystem: "com.novacaneapp.Euphoria", category: "app")
 @main
 struct EuphoriaApp: App {
     @State private var model = AppModel()
+    private let updates = Updates()
 
     var body: some Scene {
-        MenuBarExtra("Euphoria", systemImage: "radio") { MenuView(model: model) }
+        MenuBarExtra("Euphoria", systemImage: "radio") { MenuView(model: model, updates: updates) }
         Window("Welcome to Euphoria", id: "welcome") { WelcomeWindow(model: model) }
             .windowResizability(.contentSize)
             .windowStyle(.hiddenTitleBar)
@@ -26,6 +27,7 @@ struct EuphoriaApp: App {
 
 private struct MenuView: View {
     @Bindable var model: AppModel
+    let updates: Updates
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -65,6 +67,7 @@ private struct MenuView: View {
             openWindow(id: "welcome")
             NSApp.activate()
         }
+        Button("Check for Updates…") { updates.check() }.disabled(WallpaperRegistration.mustMoveFirst)
         Button("About Euphoria") { showAbout() }
         Button("Quit Euphoria") { NSApp.terminate(nil) }
     }

@@ -1,10 +1,11 @@
 # Euphoria
 
 Classic music players as a live Mac wallpaper, on the desktop and the lock screen. They follow Spotify and
-Apple Music, and their buttons and knobs work.
+Apple Music, and their buttons and knobs work. Version 0.2 adds music sent to the Mac over AirPlay.
 
-Needs macOS 27 or later. It uses private macOS interfaces for the wallpaper and for controls on the lock
-screen, so a macOS update can break it, and it can't go in the Mac App Store.
+Needs macOS 27 or later. Version 0.2 is meant for macOS 26 as well, and isn't released yet. Euphoria uses private
+macOS interfaces for the wallpaper and for controls on the lock screen, so a macOS update can break it, and it
+can't go in the Mac App Store.
 
 ## Download
 
@@ -34,6 +35,10 @@ desktop goes dark for a few seconds the next time Euphoria opens, while it gets 
   extensions afresh each time the app opens, which stops a wallpaper that is showing.
 - `App/` is the menu bar app. It reads the music apps, writes the state file, and puts an invisible window
   over each control, because a wallpaper can't be clicked.
+- `AirPlay/` is a small library that follows music another device plays on this Mac. macOS only tells its own
+  programs about that music, so the app has one of them, perl, load it.
+- `Tools/release.sh` makes a signed and notarized disk image, and `appcast.xml`, which installed copies read to
+  find updates.
 - `Tools/render/` makes the pictures in 3D, with a path tracer in headless Chrome.
   After `npm install` there, this renders a red torch radio in daylight, with sample music on its displays:
   `node drive.mjs out 8990 '1200&view=player&demo=1&tiles=3' 90 '[["parlour","day","torch",0]]'`
