@@ -15,6 +15,7 @@ cd "${0:A:h}/.."
 
 profile="${NOTARY_PROFILE:-euphoria-notary}"
 out=build/release
+rm -rf "$out" # so that a failed run leaves nothing that looks finished
 # Built and signed out of Spotlight's sight: macOS registers every wallpaper it finds, and could load this one.
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -51,6 +52,19 @@ sign "$helper"
 sign --entitlements App/Euphoria.entitlements "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 
+# A long upload can be cut off, so it gets three tries. Apple turning the app down is not retried.
+notarize() {
+  local try log="$work/notary.txt"
+  for try in 1 2 3; do
+    if xcrun notarytool submit "$1" --keychain-profile "$profile" --wait 2>&1 | tee "$log" && grep -q "status: Accepted" "$log"; then return; fi
+    if grep -q "status: Invalid\|status: Rejected" "$log"; then break; fi
+    echo "The upload didn't finish (try $try of 3)." >&2
+    sleep 10
+  done
+  echo "Not notarized, so I stopped." >&2
+  return 1
+}
+
 # Before the slow part, so that a problem shows at once. dmgbuild lays out the window without opening Finder.
 python3 -m venv "$work/venv"
 "$work/venv/bin/pip" install -q --disable-pip-version-check dmgbuild==1.6.5 ds-store==1.3.1 mac-alias==2.2.2
@@ -60,7 +74,7 @@ swift Tools/dmg/background.swift "$work/art"
 if [[ -z "${SKIP_NOTARIZE:-}" ]]; then
   ditto -c -k --keepParent "$app" "$work/notarize.zip"
   echo "Sending to Apple for notarization. This usually takes a few minutes."
-  xcrun notarytool submit "$work/notarize.zip" --keychain-profile "$profile" --wait
+  notarize "$work/notarize.zip"
   xcrun stapler staple "$app"
   spctl --assess --type execute --verbose=2 "$app"
 fi
@@ -70,12 +84,11 @@ name="Euphoria-$version.dmg"
 codesign --force --timestamp --sign "$identity" "$work/$name"
 if [[ -z "${SKIP_NOTARIZE:-}" ]]; then
   echo "Sending the disk image to Apple."
-  xcrun notarytool submit "$work/$name" --keychain-profile "$profile" --wait
+  notarize "$work/$name"
   xcrun stapler staple "$work/$name"
   spctl --assess --type open --context context:primary-signature --verbose=2 "$work/$name"
 fi
 
-rm -rf "$out"
 mkdir -p "$out"
 mv "$work/$name" "$out/$name"
 (cd "$out" && shasum -a 256 "$name" | tee "$name.sha256")
