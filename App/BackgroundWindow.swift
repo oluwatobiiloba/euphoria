@@ -131,9 +131,7 @@ struct BackgroundWindow: View {
                     }
                     .pickerStyle(.radioGroup)
                     .fixedSize()
-                    BetaTag()
-                    Spacer()
-                    if model.look.stand != nil, model.placing == nil { Button("Choose Another Place…") { model.choosePlace() } }
+                    ExperimentalTag()
                 }
                 Group {
                     switch model.placing {
@@ -150,9 +148,9 @@ struct BackgroundWindow: View {
                             Slider(value: Binding { spot.size } set: { moving = spot.resized(to: $0, player: player) }, in: Spot.sizes) { Text("Player size") } onEditingChanged: { if !$0 { finishMoving() } }
                                 .foregroundStyle(.primary)
                                 .font(.body)
-                            Text("Drag the player to move it.")
+                            chooseAgain("Drag the player to move it.")
                         } else if model.look.stand != nil {
-                            Text("There is no room for the \(player.name) there, so it keeps its own table. You can choose another place for it, such as the floor.")
+                            chooseAgain("There is no room for the \(player.name) there, so it keeps its own table. You can choose another place for it, such as the floor.")
                         }
                     }
                 }
@@ -168,6 +166,14 @@ struct BackgroundWindow: View {
     private func request(for player: Player, isUnsure: Bool) -> String {
         guard #available(macOS 27, *) else { return "Click the spot where the \(player.name) should stand." }
         return (isUnsure ? "Euphoria isn't sure what it can stand on. " : "") + "Click the table, shelf or cabinet for the \(player.name)."
+    }
+
+    private func chooseAgain(_ text: String) -> some View {
+        HStack {
+            Text(text)
+            Spacer()
+            Button("Choose Another Place…") { model.choosePlace() }.fixedSize()
+        }
     }
 
     private func working(_ text: String) -> some View {
@@ -199,9 +205,9 @@ struct BackgroundWindow: View {
 }
 
 /// Marks something that doesn't always work yet.
-private struct BetaTag: View {
+private struct ExperimentalTag: View {
     var body: some View {
-        Text("Beta")
+        Text("Experimental")
             .font(.caption.weight(.semibold))
             .padding(.horizontal, 6)
             .padding(.vertical, 1)

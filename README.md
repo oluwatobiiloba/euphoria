@@ -12,11 +12,14 @@ screen, so a macOS update can break it, and it can't go in the Mac App Store.
 
 This is a beta, tested on one Mac and one virtual Mac so far. It needs an Apple silicon Mac.
 
-1. **[Download Euphoria](https://github.com/oluwatobiiloba/euphoria/releases/download/v0.4/Euphoria-0.4.dmg)** and open the file.
+1. **[Download Euphoria](https://github.com/oluwatobiiloba/euphoria/releases/download/v0.3.1/Euphoria-0.3.1.dmg)** and open the file.
 2. Drag Euphoria into Applications, then open it from there.
 3. Follow the welcome window: choose **Euphoria** in System Settings > Wallpaper, and allow it to control your
    music app. After that, Euphoria is in the menu bar, and
    **Check for Updates…** in its menu finds new versions.
+
+To try what comes next, get [Euphoria 0.4](https://github.com/oluwatobiiloba/euphoria/releases/tag/v0.4). It has an
+experimental feature, players that stand on the furniture in your own picture, so Check for Updates doesn't offer it yet.
 
 All versions are under [Releases](https://github.com/oluwatobiiloba/euphoria/releases). Something wrong? Please [open an issue](https://github.com/oluwatobiiloba/euphoria/issues) with your macOS version.
 

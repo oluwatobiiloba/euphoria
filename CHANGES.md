@@ -3,7 +3,7 @@
 ## 0.4
 
 - Players sit properly in your own pictures. A player now brings its own table and puts your picture behind it, so any picture works.
-- Beta: players can stand on the furniture in your picture. Euphoria finds a table or a cabinet, works out how large each player has to be, and minds what stands there already. If it isn't sure, it asks you to click a place, and you can always choose another, drag the player and size it. All of this happens on your Mac. On macOS 26 the player stands right where you click.
+- Experimental: players can stand on the furniture in your picture. Euphoria finds a table or a cabinet, works out how large each player has to be, and minds what stands there already. If it isn't sure, it asks you to click a place, and you can always choose another, drag the player and size it. All of this happens on your Mac. On macOS 26 the player stands right where you click.
 
 ## 0.3.1
 
