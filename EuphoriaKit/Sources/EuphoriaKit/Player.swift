@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// Six classics, a radio over a fire, and four players from an African childhood. The raw values name their pictures.
 public enum Player: String, CaseIterable, Codable, Identifiable, Sendable {
@@ -64,21 +65,30 @@ public struct Look: Codable, Equatable, Sendable {
     public var light = Light.day
     /// The name of a picture in Euphoria's folder to put behind the player, or nil for the player's own room.
     public var background: String?
-    /// The table in that picture for the player to stand on, or nil to stand on its own in front of the picture.
-    public var pictureTable: PictureTable?
+    /// Where the players stand in that picture, or nil for each to stand on its own table in front of it.
+    public var stand: Stand?
     private var finishes = [Player.boom.rawValue: 1]
 
-    public init(player: Player = .boom, finish: Int = 1, light: Light = .day, background: String? = nil, pictureTable: PictureTable? = nil) {
+    public init(player: Player = .boom, finish: Int = 1, light: Light = .day, background: String? = nil, stand: Stand? = nil) {
         self.player = player
         self.light = light
         self.background = background
-        self.pictureTable = pictureTable
+        self.stand = stand
         self.finish = finish
     }
 
     public var finish: Int {
         get { finishes[player.rawValue] ?? 0 }
         set { finishes[player.rawValue] = min(max(newValue, 0), player.finishes.count - 1) }
+    }
+
+    /// Where the player stands in the person's picture, or nil if it is on its own table.
+    public var spot: Spot? { background != nil && player.canChangeTables ? stand?[player] : nil }
+
+    /// From places in the player's own scene to where they are now. A picture that is gone leaves it in its own room.
+    public func placement(in folder: URL = SharedState.folder) -> CGAffineTransform {
+        guard let spot, let background, FileManager.default.fileExists(atPath: folder.appending(path: background).path) else { return .identity }
+        return spot.placement
     }
 
     var picture: String { "\(player.rawValue)-\(finish)-\(light.rawValue)" }

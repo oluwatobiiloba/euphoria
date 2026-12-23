@@ -32,42 +32,155 @@ final class AppModel {
     }
 
     func setOwnPicture(_ picture: URL) throws {
-        let name = try Backdrop.save(picture)
+        let name = try Backdrop.save(picture), stoodInPicture = standsInPicture
+        search?.cancel()
+        finder = nil
+        search = nil
+        placing = nil
         ownPicture = name
+        lastStand = nil
         var new = look
         new.background = name
-        new.pictureTable = nil // the old picture's
+        new.stand = nil // it was in the old picture
         look = new
-        foundNoTable = false
-        UserDefaults.standard.removeObject(forKey: "pictureTable")
-        Task { // once the wallpaper has moved on from the old one
-            try? await Task.sleep(for: .seconds(3))
-            Backdrop.removeAll(except: ownPicture)
-        }
+        if stoodInPicture { lookForFurniture() }
+        tidyPictures()
     }
 
-    /// Whether the player stands on the table in the person's own picture, and not on its own in front of it.
-    var usesPictureTable: Bool {
-        get { look.pictureTable != nil }
+    // MARK: Standing in the person's own picture
+
+    /// What is being done to find a place for the players in the picture.
+    enum Placing: Equatable {
+        /// macOS is getting what it needs for this, which it does once.
+        case fetching
+        case looking
+        /// The person is asked to click a place. `isUnsure` if that is because nothing was found that is sure to be right.
+        case choosing(isUnsure: Bool)
+    }
+
+    private(set) var placing: Placing?
+    /// The furniture in the picture, for the person to choose from.
+    private(set) var furniture: [FurnitureFinder.Find] = []
+    @ObservationIgnored private var finder: FurnitureFinder?
+    @ObservationIgnored private var search: Task<Void, Never>?
+
+    /// Remembered for when the person comes back from the players' own tables.
+    private var lastStand: Stand? {
+        get { UserDefaults.standard.data(forKey: "stand").flatMap { try? JSONDecoder().decode(Stand.self, from: $0) } }
+        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "stand") }
+    }
+
+    /// Whether the players stand on something in the person's own picture, and not on their own tables in front of it.
+    var standsInPicture: Bool {
+        get { look.stand != nil || placing != nil }
         set {
-            foundNoTable = false
-            guard newValue != usesPictureTable else { return }
-            guard newValue else { return look.pictureTable = nil }
-            // One still at the usual place was never found, nor moved by hand.
-            let last = UserDefaults.standard.data(forKey: "pictureTable").flatMap { try? JSONDecoder().decode(PictureTable.self, from: $0) }
-            if let table = last == .usual ? nil : last { return setPictureTable(table) }
-            if let table = ownPicture.flatMap({ Backdrop.table(in: $0) }) { setPictureTable(table) } else { foundNoTable = true }
+            guard newValue != standsInPicture else { return }
+            search?.cancel()
+            placing = nil
+            guard newValue else { return look.stand = nil }
+            if let lastStand { look.stand = lastStand } else { lookForFurniture() }
         }
     }
 
-    /// Whether the person wanted the table in their picture and there seems to be none, so the player kept its own.
-    private(set) var foundNoTable = false
+    /// Puts the players on the best furniture in the picture, or asks where if none is sure to be right.
+    private func lookForFurniture() {
+        find { model, finder, size in
+            let all = await finder.all()
+            guard !Task.isCancelled else { return }
+            model.furniture = all
+            guard let best = all.first, best.isSure, let furniture = best.furniture else { return model.placing = .choosing(isUnsure: true) }
+            let spots = await Self.spots(on: furniture, near: nil, in: size)
+            guard !Task.isCancelled else { return }
+            if spots.isEmpty { model.placing = .choosing(isUnsure: true) } else { model.stand(spots, on: furniture) }
+        }
+    }
 
-    /// Remembered for when the person comes back from the player's own table.
-    func setPictureTable(_ table: PictureTable) {
-        foundNoTable = false
-        look.pictureTable = table
-        UserDefaults.standard.set(try? JSONEncoder().encode(table), forKey: "pictureTable")
+    /// Lets the person click a place.
+    func choosePlace() {
+        placing = .choosing(isUnsure: false)
+        guard furniture.isEmpty else { return }
+        find(showing: nil) { model, finder, _ in
+            let all = await finder.all()
+            if !Task.isCancelled { model.furniture = all }
+        }
+    }
+
+    func stopChoosing() {
+        search?.cancel()
+        placing = nil
+    }
+
+    /// Lets go of what was only needed while the window was open.
+    func finishPlacing() {
+        stopChoosing()
+        search = nil
+        finder = nil
+        furniture = []
+    }
+
+    /// Puts the players at a point the person clicked, from 0 to 1 across and down the picture.
+    func stand(at point: CGPoint) {
+        find { model, finder, size in
+            let player = model.look.player
+            switch await finder.place(at: point) {
+            case .furniture(let furniture):
+                var spots = await Self.spots(on: furniture, near: point.x, in: size)
+                if spots[player] == nil { spots[player] = furniture.spotAnyway(for: player, near: point.x, in: size) }
+                if !Task.isCancelled { model.stand(spots, on: furniture) }
+            case .point(let width):
+                let players = Player.allCases.filter(\.canChangeTables)
+                if !Task.isCancelled { model.stand(Dictionary(uniqueKeysWithValues: players.map { ($0, .byHand($0, at: point, width: width, in: size)) }), on: nil) }
+            case .ground: // only for this player: most don't belong on the floor
+                if !Task.isCancelled { model.set(.byHand(player, at: point, in: size)) }
+            }
+        }
+    }
+
+    private nonisolated static func spots(on furniture: Furniture, near x: Double?, in size: CGSize) async -> [Player: Spot] {
+        await withTaskGroup { group in
+            for player in Player.allCases { group.addTask { (player, furniture.spot(for: player, near: x, in: size)) } }
+            return await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
+        }
+    }
+
+    private func find(showing: Placing? = .looking, _ work: @escaping @MainActor (AppModel, FurnitureFinder, CGSize) async -> Void) {
+        guard let ownPicture, let picture = Backdrop.picture(named: ownPicture) else { return }
+        search?.cancel()
+        let finder = finder ?? FurnitureFinder(picture), size = CGSize(width: picture.width, height: picture.height)
+        if self.finder == nil { furniture = [] }
+        self.finder = finder
+        if let showing { placing = showing }
+        search = Task { [weak self] in
+            await finder.prepare { await MainActor.run { if showing != nil { self?.placing = .fetching } } }
+            guard let self, !Task.isCancelled else { return }
+            if let showing { placing = showing }
+            await work(self, finder, size)
+        }
+    }
+
+    private func stand(_ spots: [Player: Spot], on furniture: Furniture?) {
+        placing = nil
+        var stand = Stand(spots)
+        do { stand.outline = try furniture.map { try Backdrop.save($0.outline) } } catch { log.error("could not save the outline: \(error, privacy: .public)") }
+        lastStand = stand
+        look.stand = stand
+        tidyPictures()
+    }
+
+    /// Moves the player on show.
+    func set(_ spot: Spot) {
+        placing = nil
+        var stand = look.stand ?? Stand()
+        stand[look.player] = spot
+        lastStand = stand
+        look.stand = stand
+    }
+
+    private func tidyPictures() {
+        Task { // once the wallpaper has moved on from the old ones
+            try? await Task.sleep(for: .seconds(3))
+            Backdrop.removeAll(except: Set([ownPicture, look.stand?.outline, lastStand?.outline].compactMap { $0 }))
+        }
     }
 
     /// Whether to follow a browser, a podcast app and so on, and not only the music apps and AirPlay.
@@ -149,7 +262,7 @@ final class AppModel {
         get { state.look }
         set {
             guard newValue != state.look else { return }
-            let moved = newValue.player != state.look.player
+            let moved = newValue.player != state.look.player || newValue.stand != state.look.stand || newValue.background != state.look.background
             state.look = newValue
             publish()
             if moved { placeControls() }
@@ -560,9 +673,9 @@ final class AppModel {
         followSound()
         guard isWallpaperShowing else { return }
         for screen in NSScreen.screens {
-            let player = state.look(on: screen.displayNumber, forScreenSaver: state.isScreenSaverOn).player
+            let look = state.look(on: screen.displayNumber, forScreenSaver: state.isScreenSaverOn), player = look.player, placement = look.placement()
             for control in player.controls { // later ones go on top: the jog player's button is inside its wheel
-                let window = ControlWindow(control, on: screen) { [weak self] in self?.handle($0, on: control, of: player) }
+                let window = ControlWindow(control, placement: placement, on: screen) { [weak self] in self?.handle($0, on: control, of: player) }
                 window.orderFrontRegardless()
                 windows.append(window)
             }

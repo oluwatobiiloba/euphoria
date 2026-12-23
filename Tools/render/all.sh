@@ -22,3 +22,9 @@ jobs=$(for p in $players; do [[ $p == (torch|trans|tele|gram) ]] || for x in non
 [[ -n $jobs ]] && node drive.mjs $out 8998 '3640&view=player&tiles=4' 40 "[${jobs%,}]" 60 | grep -v ANGLE
 jobs=$([[ -s $out/flat-soft.png ]] || printf '["flat","soft",""],'; for p in $players; do for x in none-mask $room[$p]-mask flat-soft; do [[ -s $out/$x-$p.png ]] || printf '["%s","%s","%s"],' ${x%-*} ${x#*-} $p; done; done)
 [[ -n $jobs ]] && node drive.mjs $out 8998 '1820&view=player&tiles=2' 40 "[${jobs%,}]" 60 | grep -v ANGLE
+# Some have earphones, headphones or batteries next to them. For a place without room for those, here are the outline and the shadow without.
+for p in $players; do
+  [[ $p == (phone|tape|trans) ]] || continue
+  [[ -s $out/alone/none-mask-$p.png ]] || node drive.mjs $out/alone 8998 '3640&view=player&tiles=4&alone=1' 40 "[[\"none\",\"mask\",\"$p\"]]" 60 | grep -v ANGLE
+  [[ -s $out/alone/flat-soft-$p.png ]] || node drive.mjs $out/alone 8998 '1820&view=player&tiles=2&alone=1' 40 "[[\"flat\",\"soft\",\"\"],[\"flat\",\"soft\",\"$p\"]]" 60 | grep -v ANGLE
+done

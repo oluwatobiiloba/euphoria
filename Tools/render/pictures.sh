@@ -16,4 +16,5 @@ for p in phone dial tape radio boom hifi torch trans tele gram; do
     $bin/solid $from $bin/$p-table.png; $bin/heic $bin/$p-table.png $2/$p-table.heic 0.9
   done
   if [[ -s $1/none-mask-$p.png ]]; then $bin/solid $1/none-mask-$p.png $bin/$p-mask.png; $bin/heic $bin/$p-mask.png $2/$p-mask.heic 0.9; $bin/shadow $1/flat-soft.png $1/flat-soft-$p.png $2/$p-shadow.heic; fi
+  if [[ -s $1/alone/none-mask-$p.png ]]; then $bin/solid $1/alone/none-mask-$p.png $bin/$p-alone.png; $bin/heic $bin/$p-alone.png $2/$p-alone-mask.heic 0.9; $bin/shadow $1/alone/flat-soft.png $1/alone/flat-soft-$p.png $2/$p-alone-shadow.heic; fi
 done
