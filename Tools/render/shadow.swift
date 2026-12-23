@@ -19,7 +19,9 @@ let (e, w, h) = grey(a[1]), (p, _, _) = grey(a[2]), be = blur(e, w, h, 5), bp = 
 var out = (0..<w * h).map { i -> UInt8 in
     let y = Float(i / w) / Float(h) * 660 - 60, t = min(1, max(0, (y - 385) / 65)), onTable = t * t * (3 - 2 * t)
     let light = min(1, bp[i] / max(1, be[i]) * 1.03)
-    return UInt8(255 * (1 - onTable * (1 - pow(light, 2.4))))
+    // Nothing is left of it at the sides and the bottom, or it would end in a visible line on a table in a picture.
+    let x = Float(i % w) / Float(w) * 1040, side = min(1, min(x, 1040 - x) / 130), low = min(1, max(0, (600 - y) / 45)), fade = side * side * (3 - 2 * side) * low * low * (3 - 2 * low)
+    return UInt8(255 * (1 - onTable * fade * (1 - pow(light, 2.4))))
 }
 let c = CGContext(data: &out, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpace(name: CGColorSpace.genericGrayGamma2_2)!, bitmapInfo: 0)!
 let rgb = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!

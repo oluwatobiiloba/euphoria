@@ -12,9 +12,9 @@ struct BackgroundWindow: View {
 
     @AppStorage("backgroundIdea") private var idea = ""
     @AppStorage("backgroundAsksForTable") private var asksForTable = false
-    /// The table while the picture is being dragged or sized. The wallpaper follows once that is done.
-    @State private var moving: PictureTable?
-    @State private var beforeDrag: PictureTable?
+    /// The player's place while it is being dragged or sized. The wallpaper follows once that is done.
+    @State private var moving: Spot?
+    @State private var beforeDrag: Spot?
 
     private static let ideas = [
         "A veranda after the rain, with palm trees and red earth",
@@ -38,33 +38,37 @@ struct BackgroundWindow: View {
         return [.text(idea)] + (asksForTable ? [.text("An empty tabletop in the foreground, seen from the front")] : [])
     }
 
-    /// The table in the picture, if the player on show stands on it.
-    private var table: PictureTable? {
-        guard model.usesOwnPicture, model.look.player.canChangeTables else { return nil }
-        return moving ?? model.look.pictureTable
-    }
+    /// Where the player on show stands in the picture, if it does.
+    private var spot: Spot? { moving ?? model.look.spot }
 
     private var shown: SharedState {
         var state = model.state
-        if let moving { state.look.pictureTable = moving }
+        let player = state.look.player
+        if let moving { state.look.stand?[player] = moving }
         return state
     }
+
+    private var isChoosingPlace: Bool { if case .choosing = model.placing, model.usesOwnPicture, model.look.player.canChangeTables { true } else { false } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             GeometryReader { place in
-                ScenePreview(state: shown).overlay {
-                    if table != nil { // above the preview, which would keep the mouse to itself
-                        Color.clear
-                            .contentShape(.rect)
-                            .gesture(drag(on: place.size))
-                            .pointerStyle(moving == nil ? .grabIdle : .grabActive)
+                if isChoosingPlace, let name = model.look.background {
+                    PlacePicker(name: name, furniture: model.furniture, choose: model.stand)
+                } else {
+                    ScenePreview(state: shown, isMoving: moving != nil).overlay {
+                        if spot != nil { // above the preview, which would keep the mouse to itself
+                            Color.clear
+                                .contentShape(.rect)
+                                .gesture(drag(on: place.size))
+                                .pointerStyle(moving == nil ? .grabIdle : .grabActive)
+                        }
                     }
                 }
             }
             .aspectRatio(1.52, contentMode: .fit)
             .clipShape(.rect(cornerRadius: 10))
-            .accessibilityLabel("Preview of the wallpaper")
+            .accessibilityLabel(isChoosingPlace ? "Your picture" : "Preview of the wallpaper")
             Picker("Background", selection: $model.usesOwnPicture) {
                 Text("The Player's Room").tag(false)
                 Text("Your Picture").tag(true)
@@ -72,7 +76,7 @@ struct BackgroundWindow: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .disabled(model.ownPicture == nil)
-            if model.usesOwnPicture { tableChoice }
+            if model.usesOwnPicture { placeChoice }
             GroupBox("Create one with Image Playground") {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top) {
@@ -103,6 +107,7 @@ struct BackgroundWindow: View {
         .imagePlaygroundSheet(isPresented: $isCreating, concepts: concepts, onCompletion: use)
         .screenShapedImagePlayground()
         .ordinaryAppWhileOpen()
+        .onDisappear { model.finishPlacing() }
         .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.image]) { result in
             switch result {
             case .success(let picture):
@@ -115,48 +120,131 @@ struct BackgroundWindow: View {
         .alert("That picture can't be used", isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }) {} message: { Text(problem ?? "") }
     }
 
-    @ViewBuilder private var tableChoice: some View {
-        if model.look.player.canChangeTables {
+    @ViewBuilder private var placeChoice: some View {
+        let player = model.look.player
+        if player.canChangeTables {
             VStack(alignment: .leading, spacing: 8) {
-                Picker("The player stands on", selection: $model.usesPictureTable) {
-                    Text("Its own table").tag(false)
-                    Text("The table in your picture").tag(true)
+                HStack(alignment: .lastTextBaseline) {
+                    Picker("The player stands on", selection: $model.standsInPicture) {
+                        Text("Its own table").tag(false)
+                        Text("Furniture in your picture").tag(true)
+                    }
+                    .pickerStyle(.radioGroup)
+                    .fixedSize()
+                    BetaTag()
+                    Spacer()
+                    if model.look.stand != nil, model.placing == nil { Button("Choose Another Place…") { model.choosePlace() } }
                 }
-                .pickerStyle(.radioGroup)
-                if let table {
-                    Slider(value: Binding { table.zoom } set: { moving = table.zoomed(to: $0) }, in: PictureTable.zooms) { Text("Picture size") } onEditingChanged: { if !$0 { finishMoving() } }
-                    Text("Drag the picture until its table is under the player.").font(.callout).foregroundStyle(.secondary)
-                } else if model.foundNoTable {
-                    HStack {
-                        Text("No table was found in this picture, so the player keeps its own.").font(.callout).foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Place It by Hand") { model.setPictureTable(.usual) }
+                Group {
+                    switch model.placing {
+                    case .fetching: working("macOS is getting what it needs to recognise furniture. This happens once.")
+                    case .looking: working("Looking for a place for the \(player.name)…")
+                    case .choosing(let isUnsure):
+                        HStack {
+                            Text(request(for: player, isUnsure: isUnsure))
+                            Spacer()
+                            if model.look.stand != nil { Button("Cancel") { model.stopChoosing() } }
+                        }
+                    case nil:
+                        if let spot {
+                            Slider(value: Binding { spot.size } set: { moving = spot.resized(to: $0, player: player) }, in: Spot.sizes) { Text("Player size") } onEditingChanged: { if !$0 { finishMoving() } }
+                                .foregroundStyle(.primary)
+                                .font(.body)
+                            Text("Drag the player to move it.")
+                        } else if model.look.stand != nil {
+                            Text("There is no room for the \(player.name) there, so it keeps its own table. You can choose another place for it, such as the floor.")
+                        }
                     }
                 }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         } else {
-            Text("The \(model.look.player.name) keeps its mantelpiece and the fire under it.").font(.callout).foregroundStyle(.secondary)
+            Text("The \(player.name) keeps its mantelpiece and the fire under it.").font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private func request(for player: Player, isUnsure: Bool) -> String {
+        guard #available(macOS 27, *) else { return "Click the spot where the \(player.name) should stand." }
+        return (isUnsure ? "Euphoria isn't sure what it can stand on. " : "") + "Click the table, shelf or cabinet for the \(player.name)."
+    }
+
+    private func working(_ text: String) -> some View {
+        HStack {
+            ProgressView().controlSize(.small)
+            Text(text)
         }
     }
 
     private func drag(on screen: CGSize) -> some Gesture {
         DragGesture()
             .onChanged { drag in
-                guard let start = beforeDrag ?? table, let picture = model.look.background.flatMap({ Backdrop.size(of: $0) }) else { return }
+                guard let start = beforeDrag ?? spot else { return }
                 beforeDrag = start
-                moving = start.moved(by: drag.translation, on: screen, picture: picture, player: model.look.player)
+                moving = start.moved(by: drag.translation, on: screen, player: model.look.player)
             }
             .onEnded { _ in finishMoving() }
     }
 
     private func finishMoving() {
-        if let moving { model.setPictureTable(moving) }
+        if let moving { model.set(moving) }
         moving = nil
         beforeDrag = nil
     }
 
     private func use(_ picture: URL) {
         do { try model.setOwnPicture(picture) } catch { problem = error.localizedDescription }
+    }
+}
+
+/// Marks something that doesn't always work yet.
+private struct BetaTag: View {
+    var body: some View {
+        Text("Beta")
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1)
+            .foregroundStyle(.tint)
+            .background(.tint.opacity(0.15), in: .capsule)
+            .help("This is new and still being improved. It may not suit every picture.")
+    }
+}
+
+/// All of the person's picture, to click a place in. The furniture that was found is lighter.
+private struct PlacePicker: View {
+    let name: String
+    let furniture: [FurnitureFinder.Find]
+    let choose: (CGPoint) -> Void
+    @State private var picture: CGImage?
+
+    var body: some View {
+        ZStack {
+            Color.black
+            if let picture {
+                Image(decorative: picture, scale: 1)
+                    .resizable()
+                    .overlay {
+                        ForEach(furniture.indices, id: \.self) { index in
+                            if let outline = furniture[index].outline.picture { Image(decorative: outline, scale: 1).resizable().opacity(0.25) }
+                        }
+                    }
+                    .overlay {
+                        GeometryReader { place in
+                            Color.clear
+                                .contentShape(.rect)
+                                .onTapGesture { choose(CGPoint(x: $0.x / place.size.width, y: $0.y / place.size.height)) }
+                        }
+                    }
+                    .aspectRatio(CGSize(width: picture.width, height: picture.height), contentMode: .fit)
+                    .pointerStyle(.rectSelection)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityActions {
+            ForEach(furniture.indices, id: \.self) { index in Button("Use the \(furniture[index].name)") { choose(furniture[index].furniture?.middle ?? furniture[index].outline.middle) } }
+        }
+        .task(id: name) { picture = Backdrop.picture(named: name) }
     }
 }
 
@@ -177,17 +265,19 @@ private extension View {
 /// The wallpaper as it looks now, moving with the music.
 struct ScenePreview: NSViewRepresentable {
     let state: SharedState
+    /// Whether the player is being moved. It is drawn sharp again after that.
+    var isMoving = false
 
     func makeNSView(context: Context) -> SceneView { SceneView() }
-    func updateNSView(_ view: SceneView, context: Context) { view.state = state }
+    func updateNSView(_ view: SceneView, context: Context) {
+        view.isMoving = isMoving
+        view.state = state
+    }
 
     final class SceneView: NSView {
         var state = SharedState() {
             didSet {
-                if state.look != oldValue.look, !follow(from: oldValue.look) {
-                    scene?.root.removeFromSuperlayer()
-                    scene = nil
-                }
+                if state.look != oldValue.look, !follow(from: oldValue.look) { startAgain() }
                 if state.playback != oldValue.playback { artwork = nil }
                 needsLayout = true
             }
@@ -199,15 +289,25 @@ struct ScenePreview: NSViewRepresentable {
         private var sound = SoundSource()
         private var timer: Timer?
 
-        /// While the picture is being moved, the scene doesn't have to be built again.
+        var isMoving = false {
+            didSet { if oldValue, !isMoving { startAgain() } }
+        }
+
+        private func startAgain() {
+            scene?.root.removeFromSuperlayer()
+            scene = nil
+            needsLayout = true
+        }
+
+        /// While the player is being moved, the scene doesn't have to be built again.
         private func follow(from old: Look) -> Bool {
             var same = old
-            same.pictureTable = state.look.pictureTable
-            guard same == state.look, let table = state.look.pictureTable, let scene else { return false }
+            same.stand = state.look.stand
+            guard isMoving, same == state.look, let spot = state.look.spot, let scene else { return false }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             defer { CATransaction.commit() }
-            return scene.move(to: table)
+            return scene.move(to: spot)
         }
 
         override func viewDidMoveToWindow() {

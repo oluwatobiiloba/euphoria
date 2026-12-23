@@ -19,31 +19,33 @@ public enum Backdrop {
         return name
     }
 
-    /// Removes saved pictures other than `name`.
-    public static func removeAll(except name: String?, in folder: URL = SharedState.folder) {
+    /// Keeps the outline of furniture in a picture, for the shadows on it. Returns its name.
+    public static func save(_ outline: Outline, to folder: URL = SharedState.folder) throws -> String {
+        let name = "background-\(UUID().uuidString)-furniture.png"
+        guard let picture = outline.picture, let file = CGImageDestinationCreateWithURL(folder.appending(path: name) as CFURL, UTType.png.identifier as CFString, 1, nil) else { throw CocoaError(.fileWriteUnknown) }
+        CGImageDestinationAddImage(file, picture, nil)
+        guard CGImageDestinationFinalize(file) else { throw CocoaError(.fileWriteUnknown) }
+        return name
+    }
+
+    /// Removes saved pictures and outlines other than `names`.
+    public static func removeAll(except names: Set<String>, in folder: URL = SharedState.folder) {
         let files = FileManager.default
-        for old in (try? files.contentsOfDirectory(atPath: folder.path)) ?? [] where old.hasPrefix("background-") && old != name {
+        for old in (try? files.contentsOfDirectory(atPath: folder.path)) ?? [] where old.hasPrefix("background-") && !names.contains(old) {
             try? files.removeItem(at: folder.appending(path: old))
         }
     }
 
-    /// The table in a saved picture, or nil if none is found.
-    public static func table(in name: String, folder: URL = SharedState.folder) -> PictureTable? {
+    /// A saved picture.
+    public static func picture(named name: String, in folder: URL = SharedState.folder) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(folder.appending(path: name) as CFURL, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil).flatMap(PictureTable.find)
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
-    /// The width and height of a saved picture.
-    public static func size(of name: String, folder: URL = SharedState.folder) -> CGSize? {
-        guard let source = CGImageSourceCreateWithURL(folder.appending(path: name) as CFURL, nil), let facts = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = facts[kCGImagePropertyPixelWidth] as? Int, let height = facts[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0 else { return nil }
-        return CGSize(width: width, height: height)
-    }
-
-    /// `photo` with the wall replaced, or everything but the player if it stands on a table in the picture.
+    /// `photo` with the wall replaced, or everything but the player if it stands on something in the picture.
     /// Nil if the picture can't be read. `width` is how many pixels across there is a use for.
     static func place(_ photo: CGImage, of look: Look, on name: String, in folder: URL = SharedState.folder, width: Int = 3640) -> CGImage? {
-        Parts(photo, of: look, on: name, in: folder, width: width)?.together(look.pictureTable)
+        Parts(photo, of: look, on: name, in: folder, width: width)?.together(look.spot)
     }
 
     /// What a player and a picture are put together from.
@@ -51,28 +53,32 @@ public enum Backdrop {
         private var picture, photo: CGImage
         /// Where the photograph shows, or nil if that is all there is in `photo`.
         private var mask: CGImage?
-        /// The player's shadow on a table in the picture. On its own, its shadow is in the photograph.
+        /// The player's shadow on something in the picture. On its own table, its shadow is in the photograph.
         private var shadow: CGImage?
+        /// The furniture in the picture that the shadow falls on.
+        private let furniture: CGImage?
         private let look: Look
         private let width: Int
 
         init?(_ photo: CGImage, of look: Look, on name: String, in folder: URL, width: Int) {
-            guard let source = CGImageSourceCreateWithURL(folder.appending(path: name) as CFURL, nil), let picture = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-            let player = look.player.rawValue, usesPicture = look.pictureTable != nil && look.player.canChangeTables
-            guard let outline = (usesPicture ? nil : PlayerScene.picture(named: "\(player)-table")) ?? PlayerScene.picture(named: "\(player)-mask"), let mask = outline.greyscale else { return nil }
+            guard let picture = Backdrop.picture(named: name, in: folder) else { return nil }
+            let player = look.player, spot = look.spot
+            guard let outline = (spot == nil ? PlayerScene.picture(named: "\(player.rawValue)-table") : nil) ?? PlayerScene.picture(named: player.outline(isAlone: spot?.isAlone == true)), let mask = outline.greyscale else { return nil }
             self.picture = picture
             self.photo = photo
             self.mask = mask
             self.look = look
-            shadow = usesPicture ? PlayerScene.picture(named: "\(player)-shadow") : nil
+            shadow = spot.flatMap { PlayerScene.picture(named: player.shadow(isAlone: $0.isAlone)) }
+            furniture = spot == nil ? nil : look.stand?.outline.flatMap { Backdrop.picture(named: $0, in: folder)?.greyscale }
             // The player's own photograph sets the size, unless the picture has more detail to show.
             self.width = min(3640, width, max(photo.width, picture.width))
         }
 
-        func together(_ table: PictureTable?) -> CGImage? {
+        func together(_ spot: Spot?) -> CGImage? {
             drawn { context, upright in
-                if let table, look.player.canChangeTables {
-                    context.draw(picture, in: upright(table.frame(of: CGSize(width: picture.width, height: picture.height), for: look.player)))
+                let all = upright(PictureSpace.bounds.applying(spot?.placement ?? .identity))
+                if let spot {
+                    context.draw(picture, in: upright(spot.picture))
                 } else if let distant = distant(picture) {
                     context.draw(distant, in: upright(wall))
                 }
@@ -81,9 +87,15 @@ public enum Backdrop {
                     context.setFillColor(light)
                     context.fill([upright(PictureSpace.bounds)])
                 }
-                if let shadow { context.draw(shadow, in: upright(PictureSpace.bounds)) }
+                if let shadow, let spot {
+                    context.saveGState()
+                    // It falls on the furniture and not on the wall behind, unless someone put the player elsewhere.
+                    if let furniture, furniture.isWhite(at: spot.feet(of: look.player)) { context.clip(to: upright(spot.picture), mask: furniture) }
+                    context.draw(shadow, in: all)
+                    context.restoreGState()
+                }
                 context.setBlendMode(.normal)
-                drawPlayer(context, upright(PictureSpace.bounds))
+                drawPlayer(context, all)
             }
         }
 
@@ -149,6 +161,13 @@ private extension Light {
 }
 
 private extension CGImage {
+    /// Whether a mask shows what is at this point, or just above it, from 0 to 1 across and down.
+    func isWhite(at point: CGPoint) -> Bool {
+        let area = CGRect(x: point.x * CGFloat(width) - 2, y: (point.y - 0.015) * CGFloat(height), width: 4, height: max(1, 0.015 * CGFloat(height))).integral.intersection(CGRect(x: 0, y: 0, width: width, height: height))
+        guard !area.isEmpty, let piece = cropping(to: area), let pixel = EuphoriaKit.greyscale(piece, width: 1, height: 1)?.first else { return false }
+        return pixel > 100
+    }
+
     var greyscale: CGImage? {
         let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
         context?.draw(self, in: CGRect(x: 0, y: 0, width: width, height: height))

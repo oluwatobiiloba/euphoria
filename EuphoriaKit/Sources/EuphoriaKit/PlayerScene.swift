@@ -25,14 +25,20 @@ public final class PlayerScene: @unchecked Sendable {
     public private(set) var isWandering = false
 
     private let world = CALayer()
+    /// Holds the parts of the player, and moves with it.
+    private let body = CALayer()
     private var photo: CGImage
+    /// From the player's own scene to where it stands in the photograph.
+    private var placement = CGAffineTransform.identity
     private let photoLayer = CALayer()
     private let folder: URL
     /// Made when the picture is first moved, which only happens in the app.
     private var parts: Backdrop.Parts?
     private let scale: CGFloat
-    /// Pixels in one picture unit.
+    /// Pixels in one unit of the player, which are smaller than those of the scene if it stands farther away in a picture.
     private let density: CGFloat
+    /// Pixels across the photograph that there is a use for.
+    private let width: Int
     private var updates: [(Moment) -> Void] = []
     /// Layers that show a frame of a film, which Core Graphics can't draw.
     private var films: [CALayer] = []
@@ -48,12 +54,15 @@ public final class PlayerScene: @unchecked Sendable {
     public init?(look: Look, size: CGSize, scale: CGFloat, folder: URL = SharedState.folder) {
         guard let original = Self.picture(for: look), size.width > 0, size.height > 0 else { return nil }
         let space = PictureSpace.bounds, visible = PictureSpace.visibleRect(filling: size), zoom = size.width / visible.width
-        let photo = look.background.flatMap { Backdrop.place(original, of: look, on: $0, in: folder, width: Int((space.width * zoom * scale).rounded(.up))) } ?? original
+        let width = Int((space.width * zoom * scale).rounded(.up))
+        let placed = look.background.flatMap { Backdrop.place(original, of: look, on: $0, in: folder, width: width) }, photo = placed ?? original
+        self.width = width
         self.look = look
         self.photo = photo
         self.folder = folder
         self.scale = scale
-        density = zoom * scale
+        placement = placed == nil ? .identity : look.spot?.placement ?? .identity
+        density = zoom * scale * placement.a
         root.isGeometryFlipped = true
         root.masksToBounds = true
         root.frame = CGRect(origin: .zero, size: size)
@@ -65,21 +74,25 @@ public final class PlayerScene: @unchecked Sendable {
         photoLayer.contents = photo
         photoLayer.frame = space
         world.addSublayer(photoLayer)
+        body.anchorPoint = .zero
+        body.setAffineTransform(placement)
+        world.addSublayer(body)
         build()
         if !neverRests { wanderingLight() }
     }
 
-    /// Moves the picture under a player that stands on a table in it. The player stays as it is, so this is quick.
-    /// Returns whether it could be done.
-    public func move(to table: PictureTable) -> Bool {
-        guard look.pictureTable != nil, look.player.canChangeTables, let name = look.background else { return false }
-        if parts == nil, let original = Self.picture(for: look) {
-            parts = Backdrop.Parts(original, of: look, on: name, in: folder, width: Int((PictureSpace.bounds.width * density).rounded(.up)))?.reduced()
-        }
-        guard let new = parts?.together(table) else { return false }
-        look.pictureTable = table
+    /// Moves a player that stands in a picture, or changes its size. Its parts stay as they were drawn, so this is quick
+    /// but not quite sharp, and is only for while someone is moving it. Returns whether it could be done.
+    public func move(to spot: Spot) -> Bool {
+        guard let now = look.spot, now.isAlone == spot.isAlone, let name = look.background else { return false }
+        if parts == nil, let original = Self.picture(for: look) { parts = Backdrop.Parts(original, of: look, on: name, in: folder, width: width)?.reduced() }
+        guard let new = parts?.together(spot) else { return false }
+        let player = look.player // read before `look` is changed: doing both at once is not allowed
+        look.stand?[player] = spot
         photo = new
         photoLayer.contents = new
+        placement = spot.placement
+        body.setAffineTransform(placement)
         return true
     }
 
@@ -355,7 +368,7 @@ extension PlayerScene {
 
     // MARK: Building blocks
 
-    private func add(_ layer: CALayer) { world.addSublayer(layer) }
+    private func add(_ layer: CALayer) { body.addSublayer(layer) }
 
     private func layer(_ rect: CGRect, _ depth: CGFloat, _ blend: CGBlendMode?, _ draw: (Pen) -> Void) -> CALayer {
         let layer = CALayer()
@@ -395,9 +408,9 @@ extension PlayerScene {
     /// The photograph under `rect`, widened to whole pixels.
     private func piece(of rect: CGRect) -> (CGImage?, CGRect) {
         let space = PictureSpace.bounds, k = CGFloat(photo.width) / space.width
-        let pixels = rect.offsetBy(dx: -space.minX, dy: -space.minY).applying(CGAffineTransform(scaleX: k, y: k)).insetBy(dx: -2, dy: -2).integral
+        let pixels = rect.applying(placement).offsetBy(dx: -space.minX, dy: -space.minY).applying(CGAffineTransform(scaleX: k, y: k)).insetBy(dx: -2, dy: -2).integral
             .intersection(CGRect(x: 0, y: 0, width: photo.width, height: photo.height))
-        return (photo.cropping(to: pixels), pixels.applying(CGAffineTransform(scaleX: 1 / k, y: 1 / k)).offsetBy(dx: space.minX, dy: space.minY))
+        return (photo.cropping(to: pixels), pixels.applying(CGAffineTransform(scaleX: 1 / k, y: 1 / k)).offsetBy(dx: space.minX, dy: space.minY).applying(placement.inverted()))
     }
 
     private func averageColour(of rect: CGRect) -> CGColor {

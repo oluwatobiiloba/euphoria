@@ -42,5 +42,12 @@ Mantel Clock 01, Brass Candleholders, Fancy Picture Frame 01, Antique Ceramic Va
 
 ---
 
+The model that recognises furniture in a picture (`App/Models/DETRResnet50SemanticSegmentationF16P6.mlpackage`) is
+**DETR ResNet-50** by Facebook AI (https://github.com/facebookresearch/detr), Copyright 2020 - present, Facebook, Inc.,
+converted to Core ML by Apple (https://huggingface.co/apple/coreml-detr-semantic-segmentation). It is unchanged, and
+under the Apache License 2.0, which is next to it, and inside Euphoria.app in `Contents/Resources/DETR-LICENSE.txt`.
+
+---
+
 The fonts in `EuphoriaKit/Sources/EuphoriaKit/Resources/Fonts` (VT323, Caveat and Familjen Grotesk) are under the
 SIL Open Font License 1.1. Each font's licence is next to it.

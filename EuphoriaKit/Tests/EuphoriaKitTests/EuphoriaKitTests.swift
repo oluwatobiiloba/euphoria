@@ -178,46 +178,80 @@ import Testing
         }
     }
 
-    @Test(arguments: Player.allCases) func onATableInThePictureOnlyThePlayerIsKept(player: Player) throws {
+    private static let size = CGSize(width: 1536, height: 1024)
+
+    @Test(arguments: Player.allCases) func onFurnitureOnlyThePlayerIsKept(player: Player) throws {
         let (folder, name) = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let look = Look(player: player, finish: 0, background: name, pictureTable: .usual), photo = try #require(PlayerScene.picture(for: look))
-        let placed = try #require(Backdrop.place(photo, of: look, on: name, in: folder))
-        let wall = colour(placed, -110, -50), table = colour(placed, -110, 590)
+        let spot = Spot.byHand(player, at: CGPoint(x: 0.5, y: 0.9), in: Self.size), look = Look(player: player, finish: 0, background: name, stand: Stand([player: spot])), photo = try #require(PlayerScene.picture(for: look))
+        let placed = try #require(Backdrop.place(photo, of: look, on: name, in: folder)), placement = look.placement(in: folder)
+        let wall = colour(placed, -110, -50), ground = colour(placed, -110, 590)
         #expect(wall.greenComponent > 0.9 && wall.blueComponent < 0.1)
         // The fireplace is as much the scene as the radio on it, so only the wall above it changes.
-        if player == .hearth { #expect(table.blueComponent < 0.5) } else { #expect(table.blueComponent > 0.8 && table.greenComponent < 0.1) }
+        if player == .hearth { #expect(ground.blueComponent < 0.5 && placement == .identity) } else { #expect(ground.blueComponent > 0.8 && ground.greenComponent < 0.1 && placement.a <= 1, "\(ground), \(placement.a)") }
         for control in player.controls where control.kind == .playPause {
-            let before = colour(photo, control.area.midX, control.area.minY + 6), after = colour(placed, control.area.midX, control.area.minY + 6)
-            #expect(abs(before.redComponent - after.redComponent) < 0.06 && abs(before.greenComponent - after.greenComponent) < 0.06)
+            let there = CGPoint(x: control.area.midX, y: control.area.minY + 6), now = there.applying(placement)
+            let before = colour(photo, there.x, there.y), after = colour(placed, now.x, now.y)
+            #expect(abs(before.redComponent - after.redComponent) < 0.1 && abs(before.greenComponent - after.greenComponent) < 0.1)
         }
     }
 
-    /// While someone drags the picture, only the picture is drawn again. It must look as if all of it were.
-    @Test(arguments: [Player.radio, .phone, .gram]) func movingThePictureLooksLikeStartingAgain(player: Player) throws {
-        let (folder, name) = try makeFolder(), size = CGSize(width: 520, height: 342), goal = PictureTable(edge: 0.6, middle: 0.45, zoom: 1.3)
+    private func bitmap(_ scene: PlayerScene) throws -> NSBitmapImageRep {
+        scene.show(Moment(SceneTests.track, levels: Levels(), artwork: Artwork.image(for: SceneTests.track)))
+        return NSBitmapImageRep(ciImage: CIImage(ioSurface: try #require(scene.snapshot())))
+    }
+
+    /// The average difference of points on a grid over a part of two pictures.
+    private func difference(_ a: NSBitmapImageRep, _ from: CGRect, _ b: NSBitmapImageRep, _ to: CGRect) -> CGFloat {
+        var sum: CGFloat = 0, count: CGFloat = 0
+        for x in stride(from: 0.04, to: 1, by: 0.04) { for y in stride(from: 0.04, to: 1, by: 0.04) {
+            guard let a = a.colorAt(x: Int(from.minX + x * from.width), y: Int(from.minY + y * from.height)), let b = b.colorAt(x: Int(to.minX + x * to.width), y: Int(to.minY + y * to.height)) else { continue }
+            sum += abs(a.redComponent - b.redComponent) + abs(a.greenComponent - b.greenComponent) + abs(a.blueComponent - b.blueComponent)
+            count += 3
+        } }
+        return sum / count
+    }
+
+    /// The invisible windows that take the clicks are put where `placement` says. The buttons, and all that moves, must be drawn there.
+    @Test(arguments: Player.allCases.filter(\.canChangeTables)) func theButtonsAreWhereTheClicksGo(player: Player) throws {
+        let (folder, name) = try makeFolder(), size = CGSize(width: 1800, height: 1182)
         defer { try? FileManager.default.removeItem(at: folder) }
-        func bitmap(_ scene: PlayerScene) throws -> NSBitmapImageRep {
-            scene.show(Moment(SceneTests.track, levels: Levels(), artwork: Artwork.image(for: SceneTests.track)))
-            return NSBitmapImageRep(ciImage: CIImage(ioSurface: try #require(scene.snapshot())))
+        let look = Look(player: player, finish: 0, background: name, stand: Stand([player: .byHand(player, at: CGPoint(x: 0.4, y: 0.8), in: Self.size)])), placement = look.placement(in: folder)
+        let own = try bitmap(#require(PlayerScene(look: Look(player: player, finish: 0), size: size, scale: 1))), placed = try bitmap(#require(PlayerScene(look: look, size: size, scale: 1, folder: folder)))
+        for control in player.controls {
+            let before = PictureSpace.onScreen(control.area, screen: size), after = PictureSpace.onScreen(control.area.applying(placement), screen: size)
+            #expect(difference(own, before, placed, after) < 0.09, "\(control.label)")
+            #expect(CGRect(origin: .zero, size: size).contains(after))
         }
-        let moved = try #require(PlayerScene(look: Look(player: player, light: .dusk, background: name, pictureTable: .usual), size: size, scale: 2, folder: folder))
-        let before = try bitmap(moved)
-        #expect(moved.move(to: goal))
-        let after = try bitmap(moved), fresh = try bitmap(#require(PlayerScene(look: Look(player: player, light: .dusk, background: name, pictureTable: goal), size: size, scale: 2, folder: folder)))
-        func difference(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> CGFloat {
-            var sum: CGFloat = 0, count: CGFloat = 0
-            for x in stride(from: 3, to: 1040, by: 23) { for y in stride(from: 3, to: 684, by: 19) {
-                let a = a.colorAt(x: x, y: y)!, b = b.colorAt(x: x, y: y)!
-                sum += abs(a.redComponent - b.redComponent) + abs(a.greenComponent - b.greenComponent) + abs(a.blueComponent - b.blueComponent)
-                count += 3
-            } }
-            return sum / count
-        }
-        #expect(difference(after, fresh) < 0.004 && difference(before, fresh) > 0.02, "\(difference(after, fresh)), \(difference(before, fresh))")
-        // On its own table there is nothing to move, and the fireside radio has no other.
+    }
+
+    /// While someone drags the player, only what is needed is drawn again. It must look as if all of it were.
+    @Test(arguments: [Player.radio, .phone, .gram]) func movingThePlayerLooksLikeStartingAgain(player: Player) throws {
+        let (folder, name) = try makeFolder(), size = CGSize(width: 520, height: 342), all = CGRect(x: 0, y: 0, width: 1040, height: 684)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let start = Spot.byHand(player, at: CGPoint(x: 0.5, y: 0.8), in: Self.size), goal = start.resized(to: start.size * 1.2, player: player).moved(by: CGSize(width: -30, height: 8), on: size, player: player)
+        func look(_ spot: Spot) -> Look { Look(player: player, light: .dusk, background: name, stand: Stand([player: spot])) }
+        let moved = try #require(PlayerScene(look: look(start), size: size, scale: 2, folder: folder)), before = try bitmap(moved)
+        #expect(moved.move(to: goal) && moved.look == look(goal))
+        let after = try bitmap(moved), fresh = try bitmap(#require(PlayerScene(look: look(goal), size: size, scale: 2, folder: folder)))
+        #expect(difference(after, all, fresh, all) < 0.01 && difference(before, all, fresh, all) > 0.02, "\(difference(after, all, fresh, all)), \(difference(before, all, fresh, all))")
+        // On its own table there is nothing to move.
         #expect(PlayerScene(look: Look(player: player, background: name), size: size, scale: 1, folder: folder)?.move(to: goal) == false)
-        #expect(PlayerScene(look: Look(player: .hearth, background: name, pictureTable: .usual), size: size, scale: 1, folder: folder)?.move(to: goal) == false)
+    }
+
+    /// A shadow falls on the furniture the player stands on, and not on the wall behind.
+    @Test func theShadowStaysOnTheFurniture() throws {
+        let (folder, name) = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let height = Outline.height(of: Self.size), half = Outline(height: height) { x, y in x < Outline.width / 2 && y > height / 3 } // ends right under the player
+        func shade(_ x: Double, outline: String?) throws -> CGFloat {
+            let spot = Spot.byHand(.radio, at: CGPoint(x: 0.49, y: 0.8), in: Self.size), look = Look(player: .radio, finish: 0, background: name, stand: Stand([.radio: spot], outline: outline))
+            let photo = try #require(PlayerScene.picture(for: look)), placed = try #require(Backdrop.place(photo, of: look, on: name, in: folder)), foot = CGPoint(x: x, y: 484).applying(spot.placement)
+            return colour(placed, foot.x, foot.y).blueComponent
+        }
+        let outline = try Backdrop.save(half, to: folder)
+        let left = try shade(330, outline: outline), right = try shade(480, outline: outline), anywhere = try shade(480, outline: nil)
+        #expect(left < 0.9 && anywhere < 0.9 && right > 0.97, "\(left), \(right), \(anywhere)")
     }
 
     @Test func aMissingPictureLeavesThePlayersRoom() throws {
@@ -230,84 +264,137 @@ import Testing
         let (folder, name) = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let second = try Backdrop.save(folder.appending(path: "mine.png"), to: folder)
-        Backdrop.removeAll(except: second, in: folder)
-        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)) == ["mine.png", second] && second != name)
+        let outline = try Backdrop.save(Outline(height: 600) { x, _ in x > 500 }, to: folder), old = try Backdrop.save(Outline(height: 600) { x, _ in x > 500 }, to: folder)
+        Backdrop.removeAll(except: [second, outline], in: folder)
+        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)) == ["mine.png", second, outline] && second != name && old != outline)
     }
 
-    /// The state file of an earlier version has no background.
+    /// The state file of an earlier version has no background, or a table that is no longer used.
     @Test func readsAnOlderLook() throws {
         let look = try JSONDecoder().decode(Look.self, from: Data(#"{"player":"hifi","light":"night","finishes":{"hifi":2}}"#.utf8))
-        #expect(look.player == .hifi && look.finish == 2 && look.light == .night && look.background == nil && look.pictureTable == nil)
+        #expect(look.player == .hifi && look.finish == 2 && look.light == .night && look.background == nil && look.stand == nil)
+        let table = try JSONDecoder().decode(Look.self, from: Data(#"{"player":"hifi","light":"day","finishes":{},"background":"x","pictureTable":{"edge":0.85,"middle":0.5,"zoom":1}}"#.utf8))
+        #expect(table.background == "x" && table.spot == nil && table.placement() == .identity)
     }
 }
 
-@Suite struct PictureTableTests {
-    /// A wall, and a table with a front: `back`, `front` and `bottom` are how far down they are, and `tilt` how much lower the right side is.
-    private func room(width: Int = 1600, height: Int = 1000, back: Double = 0.5, front: Double, bottom: Double, left: Double = 0, right: Double = 1, tilt: Double = 0) -> CGImage {
-        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB, bitmapInfo: pixelLayout)!, w = Double(width), h = Double(height)
-        func shape(_ colour: UInt32, _ points: [(Double, Double)]) {
-            context.setFillColor(hex(colour))
-            context.addLines(between: points.map { CGPoint(x: $0.0 * w, y: h - ($0.1 + ($0.0 - 0.5) * tilt) * h) })
-            context.fillPath()
+@Suite struct FurnitureTests {
+    private static let size = CGSize(width: 1600, height: 1000), height = Outline.height(of: size)
+
+    /// The shape of a cabinet seen from the front and a little above: `back`, `front` and `bottom` are how far down they are, from 0 to 1.
+    private func cabinet(back: Double = 0.5, front: Double = 0.6, bottom: Double = 0.9, left: Double = 0.2, right: Double = 0.8, tilt: Double = 0, without things: [Outline] = []) -> Outline {
+        Outline(height: Self.height) { column, row in
+            let x = (Double(column) + 0.5) / Double(Outline.width), y = (Double(row) + 0.5) / Double(Self.height) - (x - 0.5) * tilt
+            guard !things.contains(where: { $0.contains(column, row) }), y >= back, y < bottom else { return false }
+            let inset = y < front ? 0.05 * (front - y) / (front - back) : 0.004
+            return x > left + inset && x < right - inset
         }
-        shape(0xd8d2c4, [(-1, -1), (2, -1), (2, 2), (-1, 2)])
-        for x in stride(from: 0.03, to: 1, by: 0.11) { shape(0x5a7a68, [(x, 0.1), (x + 0.05, 0.1), (x + 0.05, 0.42), (x, 0.42)]) }
-        shape(0xa9764a, [(left + 0.15, back), (right - 0.15, back), (right, front), (left, front)])
-        shape(0x5f3c20, [(left, front), (right, front), (right, bottom), (left, bottom)])
-        return context.makeImage()!
     }
 
-    @Test(arguments: [(0.8, 0.86), (0.7, 0.75), (0.9, 0.97)]) func findsTheFrontEdge(front: Double, bottom: Double) throws {
-        let table = try #require(PictureTable.find(in: room(front: front, bottom: bottom)))
-        #expect(abs(table.edge - front) < 0.012 && abs(table.middle - 0.5) < 0.02)
+    private func box(_ x: ClosedRange<Double>, _ y: ClosedRange<Double>) -> Outline {
+        Outline(height: Self.height) { x.contains((Double($0) + 0.5) / Double(Outline.width)) && y.contains((Double($1) + 0.5) / Double(Self.height)) }
     }
 
-    @Test func findsATiltedTableToOneSide() throws {
-        let table = try #require(PictureTable.find(in: room(front: 0.78, bottom: 0.84, left: 0.02, right: 0.86, tilt: 0.03)))
-        #expect(abs(table.edge - 0.78) < 0.015 && abs(table.middle - 0.44) < 0.03)
+    /// Where the player's feet and sides are, from 0 to 1 across and down the picture.
+    private func area(_ player: Player, _ spot: Spot) -> CGRect {
+        let body = Body.of(player, isAlone: spot.isAlone).frame.applying(spot.placement)
+        return CGRect(x: (body.minX - spot.picture.minX) / spot.picture.width, y: (body.minY - spot.picture.minY) / spot.picture.height, width: body.width / spot.picture.width, height: body.height / spot.picture.height)
     }
 
-    @Test func findsNothingWhereThereIsNoTable() {
-        let context = CGContext(data: nil, width: 1200, height: 800, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB, bitmapInfo: pixelLayout)!
-        context.setFillColor(hex(0x88aacc))
-        context.fill([CGRect(x: 0, y: 0, width: 1200, height: 800)])
-        #expect(PictureTable.find(in: context.makeImage()!) == nil)
-        for n in 0..<400 { // leaves, or pebbles
-            context.setFillColor(hex(UInt32(n * 7919 % 0xffffff)))
-            context.fillEllipse(in: CGRect(x: n * 379 % 1200, y: n * 211 % 800, width: 60, height: 40))
+    @Test(arguments: [0, 0.06, -0.06]) func findsTheFrontEdge(tilt: Double) throws {
+        let furniture = try #require(Furniture(cabinet(tilt: tilt))), height = Double(Self.height)
+        #expect(abs(furniture.left.x - 200) < 8 && abs(furniture.right.x - 800) < 8)
+        #expect(abs(furniture.left.y / height - 0.6 + 0.3 * tilt) < 0.015 && abs(furniture.right.y / height - 0.6 - 0.3 * tilt) < 0.015, "\(furniture.left.y / height), \(furniture.right.y / height)")
+        #expect(furniture.isLevel && furniture.score > 0.3)
+    }
+
+    @Test func mistrustsWhatIsNoFurniture() throws {
+        #expect(Furniture(Outline(height: Self.height) { _, _ in false }) == nil)
+        #expect(Furniture(box(0.5...0.515, 0.2...0.9)) == nil) // a pole
+        #expect(Furniture(cabinet(tilt: 0.9))?.isLevel == false)
+        #expect(Furniture(cabinet(back: 0.02, front: 0.1))?.score == 0) // no room above it
+    }
+
+    /// Every player is between the ends, near the edge, and in the picture.
+    @Test(arguments: Player.allCases.filter(\.canChangeTables)) func playersStandOnTheEdge(player: Player) throws {
+        let furniture = try #require(Furniture(cabinet())), spot = try #require(furniture.spot(for: player, in: Self.size)), place = area(player, spot)
+        #expect(place.minX > 0.2 && place.maxX < 0.8 && place.minY > 0 && abs(place.midX - 0.5) < 0.02)
+        #expect(place.maxY > 0.54 && place.maxY < 0.61, "\(place.maxY)")
+        #expect(spot.picture.insetBy(dx: -0.01, dy: -0.01).contains(PictureSpace.bounds) && Spot.sizes.contains(spot.size))
+    }
+
+    @Test func playersGoWhereSomeoneClicked() throws {
+        let furniture = try #require(Furniture(cabinet()))
+        let one = try #require(furniture.spot(for: .phone, near: 0.1, in: Self.size)), other = try #require(furniture.spot(for: .phone, near: 0.72, in: Self.size)), left = area(.phone, one), right = area(.phone, other)
+        #expect(left.minX > 0.2 && left.midX < 0.42 && right.midX > 0.58 && right.maxX < 0.8)
+        #expect(furniture.spot(for: .hearth, in: Self.size) == nil)
+    }
+
+    /// Things on the furniture are found where they hide its far edge. A player hides them or leaves them alone.
+    @Test(arguments: [Player.phone, .hifi, .radio, .tele]) func mindsWhatIsThereAlready(player: Player) async throws {
+        let television = box(0.42...0.56, 0.3...0.56), vase = box(0.26...0.3, 0.47...0.57), things = [television, vase]
+        var furniture = try #require(Furniture(cabinet(without: things)))
+        await furniture.findThings { point in things.first { $0.contains(point) } }
+        #expect(furniture.holds(CGPoint(x: 0.5, y: 0.4)) && furniture.holds(CGPoint(x: 0.28, y: 0.5)) && !furniture.holds(CGPoint(x: 0.7, y: 0.5)))
+        #expect(furniture.outline.contains(CGPoint(x: 0.5, y: 0.4)))
+        let spot = try #require(furniture.spot(for: player, in: Self.size)), body = Body.of(player, isAlone: spot.isAlone), back = spot.placement.inverted()
+        for thing in things {
+            var hidden = 0, all = 0
+            for x in stride(from: 1, to: Outline.width, by: 4) { for y in stride(from: 1, to: Self.height, by: 4) where thing.contains(x, y) {
+                let point = CGPoint(x: spot.picture.minX + Double(x) / Double(Outline.width) * spot.picture.width, y: spot.picture.minY + Double(y) / Double(Self.height) * spot.picture.height).applying(back)
+                all += 1
+                hidden += body.contains(point.x, point.y) ? 1 : 0
+            } }
+            let share = Double(hidden) / Double(all)
+            #expect(share > 0.88 || share < 0.16, "\(share)")
         }
-        #expect(PictureTable.find(in: context.makeImage()!) == nil)
     }
 
-    /// Wherever the table is and whatever the shape of the picture, it fills the screen with the table under the player.
-    @Test(arguments: Player.allCases) func thePictureAlwaysFillsTheScreen(player: Player) {
-        for size in [CGSize(width: 2560, height: 1440), CGSize(width: 1000, height: 1000), CGSize(width: 900, height: 1600)] {
-            for edge in [0.0, 0.5, 0.8, 1] { for middle in [0.0, 0.4, 1] { for zoom in [0, 1, 1.7] {
-                let table = PictureTable(edge: edge, middle: middle, zoom: zoom), frame = table.frame(of: size, for: player)
-                #expect(frame.insetBy(dx: -0.01, dy: -0.01).contains(PictureSpace.bounds))
-                #expect(abs(frame.width / frame.height - size.width / size.height) < 0.001)
-                #expect(abs(frame.minY + table.edge * frame.height - player.tableFront) < 0.01)
+    /// What is cut out at the foot of a television may be only that. The rest belongs to it, and the wall does not.
+    @Test func seesAllOfAThing() async throws {
+        let foot = box(0.43...0.55, 0.55...0.57), screen = box(0.42...0.56, 0.3...0.55), wall = box(0...1, 0...0.5)
+        var furniture = try #require(Furniture(cabinet(without: [foot, screen])))
+        await furniture.findThings { point in [foot, screen, wall].first { $0.contains(point) } }
+        #expect(furniture.holds(CGPoint(x: 0.5, y: 0.56)) && furniture.holds(CGPoint(x: 0.5, y: 0.35)) && !furniture.holds(CGPoint(x: 0.5, y: 0.2)) && !furniture.holds(CGPoint(x: 0.1, y: 0.4)))
+    }
+
+    @Test func saysWhenThereIsNoRoom() throws {
+        #expect(try #require(Furniture(cabinet(back: 0.03, front: 0.06))).spot(for: .gram, in: Self.size) == nil) // it would stick out of the picture
+        // Someone can insist on a place all the same.
+        let anyway = area(.gram, try #require(Furniture(cabinet())).spotAnyway(for: .gram, near: 0.4, in: Self.size))
+        #expect(abs(anyway.maxY - 0.6) < 0.02 && abs(anyway.midX - 0.4) < 0.02, "\(anyway)")
+    }
+
+    /// Wherever someone clicks and whatever the shape of the picture, it fills the screen and the player is on it.
+    @Test(arguments: Player.allCases.filter(\.canChangeTables)) func everySpotIsOnTheScreen(player: Player) {
+        for size in [CGSize(width: 2560, height: 1440), CGSize(width: 1000, height: 1000), CGSize(width: 900, height: 1600), CGSize(width: 5000, height: 1000)] {
+            for x in [0, 0.3, 1] { for y in [0, 0.5, 1] { for width in [0, 0.2, 1] {
+                let spot = Spot.byHand(player, at: CGPoint(x: x, y: y), width: width, in: size)
+                for spot in [spot, spot.resized(to: 3, player: player), spot.moved(by: CGSize(width: 900, height: -900), on: CGSize(width: 520, height: 342), player: player)] {
+                    let body = Body.of(player, isAlone: spot.isAlone).frame.applying(spot.placement)
+                    #expect(spot.picture.insetBy(dx: -0.01, dy: -0.01).contains(PictureSpace.bounds) && PictureSpace.bounds.insetBy(dx: -0.01, dy: -0.01).contains(body), "\(size) \(x) \(y) \(width)")
+                    #expect(abs(spot.picture.width / spot.picture.height - size.width / size.height) < 0.001 && Spot.sizes.contains(spot.size))
+                }
             } } }
         }
     }
 
-    /// Nothing of a player may hang over the front of the table.
-    @Test(arguments: Player.allCases.filter(\.canChangeTables)) func thePlayerStandsBehindTheEdge(player: Player) throws {
-        let outline = try #require(PlayerScene.picture(named: "\(player.rawValue)-mask")), width = 1040, height = 660
-        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
-        context.draw(outline, in: CGRect(x: 0, y: 0, width: width, height: height))
-        let pixels = context.data!.assumingMemoryBound(to: UInt8.self), lowest = (0..<width * height).last { pixels[$0] > 128 }! / width - 60
-        #expect(abs(CGFloat(lowest) - player.foot) < 3 && player.foot + 15 < player.tableFront && player.tableFront < 595)
+    @Test func followsTheMouse() {
+        let screen = CGSize(width: 520, height: 342), start = Spot.byHand(.phone, at: CGPoint(x: 0.5, y: 0.8), in: Self.size), before = area(.phone, start)
+        let moved = area(.phone, start.moved(by: CGSize(width: 20, height: -10), on: screen, player: .phone)), smaller = area(.phone, start.resized(to: start.size * 0.8, player: .phone))
+        #expect(moved.midX > before.midX && moved.maxY < before.maxY && abs(moved.width - before.width) < 0.0001)
+        #expect(abs(smaller.midX - before.midX) < 0.0001 && abs(smaller.maxY - before.maxY) < 0.0001 && abs(smaller.width - before.width * 0.8) < 0.0001)
     }
 
-    @Test func followsTheMouse() {
-        let size = CGSize(width: 2560, height: 1440), screen = CGSize(width: 520, height: 342), start = PictureTable(edge: 0.7, middle: 0.5, zoom: 1.4)
-        let down = start.moved(by: CGSize(width: 0, height: 20), on: screen, picture: size, player: .hifi), right = start.moved(by: CGSize(width: 20, height: 0), on: screen, picture: size, player: .hifi)
-        #expect(down.edge < start.edge && down.middle == start.middle && right.middle < start.middle && right.edge == start.edge && down.zoom == 1.4)
+    /// Without what lies next to them they are narrower, and otherwise the same.
+    @Test(arguments: Player.allCases.filter(\.hasExtras)) func canLeaveOutWhatLiesNextToThem(player: Player) {
+        let whole = Body.of(player, isAlone: false), alone = Body.of(player, isAlone: true)
+        #expect(alone.frame.width < whole.frame.width - 20 && alone.frame.maxY <= whole.frame.maxY + 1 && PlayerScene.picture(named: player.shadow(isAlone: true)) != nil)
+        #expect(alone.cells.indices.count { alone.cells[$0] && !whole.cells[$0] } < 400)
     }
 
     @Test func survivesTheTripThroughTheFile() throws {
-        let look = Look(player: .tape, background: "x", pictureTable: PictureTable(edge: 0.7, middle: 0.4, zoom: 1.2))
+        let look = Look(player: .tape, background: "x", stand: Stand([.tape: .byHand(.tape, at: CGPoint(x: 0.4, y: 0.7), in: Self.size)], outline: "y"))
         #expect(try JSONDecoder().decode(Look.self, from: JSONEncoder().encode(look)) == look)
     }
 }

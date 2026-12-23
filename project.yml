@@ -95,6 +95,7 @@ targets:
         SWIFT_VERSION: "6.0"
         PRODUCT_NAME: Euphoria
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        COREML_CODEGEN_LANGUAGE: None
         PRODUCT_BUNDLE_IDENTIFIER: com.novacaneapp.Euphoria
         ENABLE_APP_SANDBOX: NO
 

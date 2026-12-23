@@ -21,8 +21,9 @@ extension NSScreen {
 /// An invisible window over one control in the picture. A wallpaper can't be clicked, so this takes the click.
 /// It never becomes key: on the lock screen, typing always goes to the password field.
 final class ControlWindow: NSPanel {
-    init(_ control: Control, on screen: NSScreen, action: @escaping (Touch) -> Void) {
-        let area = PictureSpace.onScreen(control.area, screen: screen.frame.size)
+    /// `placement` is where the player stands, if that isn't its own table.
+    init(_ control: Control, placement: CGAffineTransform, on screen: NSScreen, action: @escaping (Touch) -> Void) {
+        let area = PictureSpace.onScreen(control.area.applying(placement), screen: screen.frame.size)
         let frame = CGRect(x: screen.frame.minX + area.minX, y: screen.frame.maxY - area.maxY, width: area.width, height: area.height)
         super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         setFrame(frame, display: false)

@@ -51,6 +51,9 @@ desktop goes dark for a few seconds the next time Euphoria opens, while it gets 
   extensions afresh each time the app opens, which stops a wallpaper that is showing.
 - `App/` is the menu bar app. It reads the music apps, writes the state file, and puts an invisible window
   over each control, because a wallpaper can't be clicked.
+- `App/FurnitureFinder.swift` finds what a player can stand on in someone's own picture. A small model by Apple in
+  `App/Models/` names the furniture and Vision cuts it out, once for each picture and only in the app: the wallpaper
+  just reads where the players ended up. `EuphoriaKit`'s `Furniture` works out where and how large that is.
 - `App/SoundFollower.swift` listens for the meters. The app writes the levels to a small file that the wallpaper has
   in memory too, 40 times a second.
 - `NowPlaying/` is a small library that follows whatever plays on this Mac, or over AirPlay. macOS only tells its
@@ -61,7 +64,8 @@ desktop goes dark for a few seconds the next time Euphoria opens, while it gets 
   After `npm install` there, this renders a red torch radio in daylight, with sample music on its displays:
   `node drive.mjs out 8990 '1200&view=player&demo=1&tiles=3' 90 '[["parlour","day","torch",0]]'`
   Add `&crop=290,550,250,415` to render only that part of the picture, for a close look.
-  `all.sh <folder>` renders every finish and light of ten players, their outlines (alone, and with their tables) and their shadows, and
+  `all.sh <folder>` renders every finish and light of ten players, their outlines (alone, with their tables, and without
+  what lies next to them) and their shadows, and
   `pictures.sh <folder> <Resources/Players>` turns them into the kit's pictures. The app icon is `view=icon`.
   The eleventh, the radio over the fire, is `hearth.sh`: photographs, and a simulated fire filmed in each light.
   It needs `assets.py` first, which downloads the photo scans it is made of.
