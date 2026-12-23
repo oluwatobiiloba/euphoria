@@ -4,7 +4,7 @@ Classic music players as a live Mac wallpaper, on the desktop, on the lock scree
 follow Spotify, Apple Music, music sent to the Mac over AirPlay and anything else that plays, such as a browser,
 and their buttons and knobs work.
 
-Needs macOS 26 or later. Versions 0.3 to 0.4 have been tested on macOS 27, and 0.2.1 also on macOS 26, in a
+Needs macOS 26 or later. Versions 0.3 to 0.4.1 have been tested on macOS 27, and 0.2.1 also on macOS 26, in a
 virtual Mac. Euphoria uses private macOS interfaces for the wallpaper and for controls on the lock
 screen, so a macOS update can break it, and it can't go in the Mac App Store.
 
@@ -18,7 +18,7 @@ This is a beta, tested on one Mac and one virtual Mac so far. It needs an Apple 
    music app. After that, Euphoria is in the menu bar, and
    **Check for Updates…** in its menu finds new versions.
 
-To try what comes next, get [Euphoria 0.4](https://github.com/oluwatobiiloba/euphoria/releases/tag/v0.4). It has an
+To try what comes next, get [Euphoria 0.4.1](https://github.com/oluwatobiiloba/euphoria/releases/tag/v0.4.1). It has an
 experimental feature, players that stand on the furniture in your own picture, so Check for Updates doesn't offer it yet.
 
 All versions are under [Releases](https://github.com/oluwatobiiloba/euphoria/releases). Something wrong? Please [open an issue](https://github.com/oluwatobiiloba/euphoria/issues) with your macOS version.
