@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.1
 
 - The cover no longer stays on the previous song with Apple Music.
 
