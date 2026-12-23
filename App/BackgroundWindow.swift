@@ -11,7 +11,10 @@ struct BackgroundWindow: View {
     @State private var problem: String?
 
     @AppStorage("backgroundIdea") private var idea = ""
-    @AppStorage("backgroundHasTable") private var hasTable = true
+    @AppStorage("backgroundAsksForTable") private var asksForTable = false
+    /// The table while the picture is being dragged or sized. The wallpaper follows once that is done.
+    @State private var moving: PictureTable?
+    @State private var beforeDrag: PictureTable?
 
     private static let ideas = [
         "A veranda after the rain, with palm trees and red earth",
@@ -32,15 +35,36 @@ struct BackgroundWindow: View {
     private var concepts: [ImagePlaygroundConcept] {
         let idea = idea.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !idea.isEmpty else { return [] }
-        return [.text(idea)] + (hasTable ? [.text("An empty tabletop in the foreground, seen from the front")] : [])
+        return [.text(idea)] + (asksForTable ? [.text("An empty tabletop in the foreground, seen from the front")] : [])
+    }
+
+    /// The table in the picture, if the player on show stands on it.
+    private var table: PictureTable? {
+        guard model.usesOwnPicture, model.look.player.canChangeTables else { return nil }
+        return moving ?? model.look.pictureTable
+    }
+
+    private var shown: SharedState {
+        var state = model.state
+        if let moving { state.look.pictureTable = moving }
+        return state
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ScenePreview(state: model.state)
-                .aspectRatio(1.52, contentMode: .fit)
-                .clipShape(.rect(cornerRadius: 10))
-                .accessibilityLabel("Preview of the wallpaper")
+            GeometryReader { place in
+                ScenePreview(state: shown).overlay {
+                    if table != nil { // above the preview, which would keep the mouse to itself
+                        Color.clear
+                            .contentShape(.rect)
+                            .gesture(drag(on: place.size))
+                            .pointerStyle(moving == nil ? .grabIdle : .grabActive)
+                    }
+                }
+            }
+            .aspectRatio(1.52, contentMode: .fit)
+            .clipShape(.rect(cornerRadius: 10))
+            .accessibilityLabel("Preview of the wallpaper")
             Picker("Background", selection: $model.usesOwnPicture) {
                 Text("The Player's Room").tag(false)
                 Text("Your Picture").tag(true)
@@ -48,6 +72,7 @@ struct BackgroundWindow: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .disabled(model.ownPicture == nil)
+            if model.usesOwnPicture { tableChoice }
             GroupBox("Create one with Image Playground") {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top) {
@@ -58,7 +83,7 @@ struct BackgroundWindow: View {
                             .fixedSize()
                     }
                     HStack {
-                        Toggle("Add a table for the player to stand on", isOn: $hasTable).disabled(concepts.isEmpty)
+                        Toggle("Ask for a table in the picture", isOn: $asksForTable).disabled(concepts.isEmpty)
                         Spacer()
                         Button(concepts.isEmpty ? "Open Image Playground…" : "Create…") { isCreating = true }.buttonStyle(.borderedProminent)
                     }
@@ -90,6 +115,46 @@ struct BackgroundWindow: View {
         .alert("That picture can't be used", isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }) {} message: { Text(problem ?? "") }
     }
 
+    @ViewBuilder private var tableChoice: some View {
+        if model.look.player.canChangeTables {
+            VStack(alignment: .leading, spacing: 8) {
+                Picker("The player stands on", selection: $model.usesPictureTable) {
+                    Text("Its own table").tag(false)
+                    Text("The table in your picture").tag(true)
+                }
+                .pickerStyle(.radioGroup)
+                if let table {
+                    Slider(value: Binding { table.zoom } set: { moving = table.zoomed(to: $0) }, in: PictureTable.zooms) { Text("Picture size") } onEditingChanged: { if !$0 { finishMoving() } }
+                    Text("Drag the picture until its table is under the player.").font(.callout).foregroundStyle(.secondary)
+                } else if model.foundNoTable {
+                    HStack {
+                        Text("No table was found in this picture, so the player keeps its own.").font(.callout).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Place It by Hand") { model.setPictureTable(.usual) }
+                    }
+                }
+            }
+        } else {
+            Text("The \(model.look.player.name) keeps its mantelpiece and the fire under it.").font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private func drag(on screen: CGSize) -> some Gesture {
+        DragGesture()
+            .onChanged { drag in
+                guard let start = beforeDrag ?? table, let picture = model.look.background.flatMap({ Backdrop.size(of: $0) }) else { return }
+                beforeDrag = start
+                moving = start.moved(by: drag.translation, on: screen, picture: picture, player: model.look.player)
+            }
+            .onEnded { _ in finishMoving() }
+    }
+
+    private func finishMoving() {
+        if let moving { model.setPictureTable(moving) }
+        moving = nil
+        beforeDrag = nil
+    }
+
     private func use(_ picture: URL) {
         do { try model.setOwnPicture(picture) } catch { problem = error.localizedDescription }
     }
@@ -119,7 +184,10 @@ struct ScenePreview: NSViewRepresentable {
     final class SceneView: NSView {
         var state = SharedState() {
             didSet {
-                if state.look != oldValue.look { scene = nil }
+                if state.look != oldValue.look, !follow(from: oldValue.look) {
+                    scene?.root.removeFromSuperlayer()
+                    scene = nil
+                }
                 if state.playback != oldValue.playback { artwork = nil }
                 needsLayout = true
             }
@@ -130,6 +198,17 @@ struct ScenePreview: NSViewRepresentable {
         private var levels = Levels()
         private var sound = SoundSource()
         private var timer: Timer?
+
+        /// While the picture is being moved, the scene doesn't have to be built again.
+        private func follow(from old: Look) -> Bool {
+            var same = old
+            same.pictureTable = state.look.pictureTable
+            guard same == state.look, let table = state.look.pictureTable, let scene else { return false }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            defer { CATransaction.commit() }
+            return scene.move(to: table)
+        }
 
         override func viewDidMoveToWindow() {
             wantsLayer = true

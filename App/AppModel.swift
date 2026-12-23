@@ -34,11 +34,40 @@ final class AppModel {
     func setOwnPicture(_ picture: URL) throws {
         let name = try Backdrop.save(picture)
         ownPicture = name
-        look.background = name
+        var new = look
+        new.background = name
+        new.pictureTable = nil // the old picture's
+        look = new
+        foundNoTable = false
+        UserDefaults.standard.removeObject(forKey: "pictureTable")
         Task { // once the wallpaper has moved on from the old one
             try? await Task.sleep(for: .seconds(3))
             Backdrop.removeAll(except: ownPicture)
         }
+    }
+
+    /// Whether the player stands on the table in the person's own picture, and not on its own in front of it.
+    var usesPictureTable: Bool {
+        get { look.pictureTable != nil }
+        set {
+            foundNoTable = false
+            guard newValue != usesPictureTable else { return }
+            guard newValue else { return look.pictureTable = nil }
+            // One still at the usual place was never found, nor moved by hand.
+            let last = UserDefaults.standard.data(forKey: "pictureTable").flatMap { try? JSONDecoder().decode(PictureTable.self, from: $0) }
+            if let table = last == .usual ? nil : last { return setPictureTable(table) }
+            if let table = ownPicture.flatMap({ Backdrop.table(in: $0) }) { setPictureTable(table) } else { foundNoTable = true }
+        }
+    }
+
+    /// Whether the person wanted the table in their picture and there seems to be none, so the player kept its own.
+    private(set) var foundNoTable = false
+
+    /// Remembered for when the person comes back from the player's own table.
+    func setPictureTable(_ table: PictureTable) {
+        foundNoTable = false
+        look.pictureTable = table
+        UserDefaults.standard.set(try? JSONEncoder().encode(table), forKey: "pictureTable")
     }
 
     /// Whether to follow a browser, a podcast app and so on, and not only the music apps and AirPlay.

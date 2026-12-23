@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Renders every finish and light of the ten players, then their outlines and shadows, leaving out any already there:
+# Renders every finish and light of the ten players, then their outlines, alone and with their tables, and shadows, leaving out any already there:
 #   all.sh <output folder> [player …]
 cd "${0:A:h}"
 out=$1; shift
@@ -18,7 +18,7 @@ if (( $players[(Ie)hifi] )); then
   jobs=$(for f in 0 1 2 3; do for l in day dusk; do [[ -s $out/band/listening-$l-hifi-$f.png ]] || printf '["listening","%s","hifi",%s],' $l $f; done; done)
   [[ -n $jobs ]] && node drive.mjs $out/band 8998 '910&view=player&tiles=2&smooth=1&crop=20,280,484,600' 400 "[${jobs%,}]" 170 | grep -v ANGLE
 fi
-jobs=$(for p in $players; do [[ $p == (torch|trans|tele|gram) || -s $out/none-mask-$p.png ]] || printf '["none","mask","%s"],' $p; done)
+jobs=$(for p in $players; do [[ $p == (torch|trans|tele|gram) ]] || for x in none $room[$p]; do [[ -s $out/$x-mask-$p.png ]] || printf '["%s","mask","%s"],' $x $p; done; done)
 [[ -n $jobs ]] && node drive.mjs $out 8998 '3640&view=player&tiles=4' 40 "[${jobs%,}]" 60 | grep -v ANGLE
-jobs=$([[ -s $out/flat-soft.png ]] || printf '["flat","soft",""],'; for p in $players; do for x in none-mask flat-soft; do [[ -s $out/$x-$p.png ]] || printf '["%s","%s","%s"],' ${x%-*} ${x#*-} $p; done; done)
+jobs=$([[ -s $out/flat-soft.png ]] || printf '["flat","soft",""],'; for p in $players; do for x in none-mask $room[$p]-mask flat-soft; do [[ -s $out/$x-$p.png ]] || printf '["%s","%s","%s"],' ${x%-*} ${x#*-} $p; done; done)
 [[ -n $jobs ]] && node drive.mjs $out 8998 '1820&view=player&tiles=2' 40 "[${jobs%,}]" 60 | grep -v ANGLE
