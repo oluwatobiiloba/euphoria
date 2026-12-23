@@ -18,8 +18,8 @@ packages:
 settings:
   base:
     MACOSX_DEPLOYMENT_TARGET: "26.0"
-    MARKETING_VERSION: "0.3"
-    CURRENT_PROJECT_VERSION: "7"
+    MARKETING_VERSION: "0.3.1"
+    CURRENT_PROJECT_VERSION: "8"
     # Signs to run on this Mac. Tools/build.sh uses a certificate instead if it is given one.
     CODE_SIGN_STYLE: Automatic
     CODE_SIGN_IDENTITY: "-"

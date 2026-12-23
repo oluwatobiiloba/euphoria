@@ -3,22 +3,18 @@
   <channel>
     <title>Euphoria</title>
     <item>
-      <title>Euphoria 0.3</title>
-      <pubDate>Wed, 23 Dec 2026 05:48:13 +0000</pubDate>
-      <sparkle:version>7</sparkle:version>
-      <sparkle:shortVersionString>0.3</sparkle:shortVersionString>
+      <title>Euphoria 0.3.1</title>
+      <pubDate>Wed, 23 Dec 2026 14:09:43 +0000</pubDate>
+      <sparkle:version>8</sparkle:version>
+      <sparkle:shortVersionString>0.3.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
       <description><![CDATA[
         <ul>
-          <li>The players follow and control anything that plays on your Mac: a browser, podcasts, other music apps. Choose Follow in Euphoria's menu to keep it to music apps.</li>
-          <li>Meters, speakers and lights can move with the real sound. Turn on Meters Follow the Real Sound in the menu, and allow it when macOS asks. Euphoria hears only the app that plays, never the microphone, and never saves the sound. It learns each song it hears to the end, on macOS 27 with its drums and bass, and the next time stops listening once it knows where in the song it is, usually within half a minute.</li>
-          <li>The players make their own sounds: keys that clunk, a needle that drops, static between stations. Player Sounds in the menu turns them off.</li>
-          <li>A different player for each part of the day, and for each display.</li>
-          <li>Change the player or the light with Shortcuts and Siri, or let a Focus choose the player.</li>
+          <li>The cover no longer stays on the previous song with Apple Music.</li>
         </ul>
         <p>Your desktop goes dark for a few seconds while the new wallpaper loads.</p>
       ]]></description>
-      <enclosure url="https://github.com/oluwatobiiloba/euphoria/releases/download/v0.3/Euphoria-0.3.dmg" type="application/octet-stream" sparkle:edSignature="xJcCAQxxLVf1P3uNLJEoqFPFIJ4whYNqR7W6WMdLPF5V6YskPrqWwHLjKrXzKXtHSI1FQ+L3d/xs7jGtakl3Ag==" length="79685137" />
+      <enclosure url="https://github.com/oluwatobiiloba/euphoria/releases/download/v0.3.1/Euphoria-0.3.1.dmg" type="application/octet-stream" sparkle:edSignature="OUL+BButcISNaLwjzsqY6ld1yxJXAWV6SFhSp69Uqet0ESWj408voLTJRiPh8b8QoaKMPLLXx/Q6OFYUTvVWCA==" length="79691407" />
     </item>
   </channel>
 </rss>
