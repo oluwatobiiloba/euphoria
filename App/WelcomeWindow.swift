@@ -1,12 +1,134 @@
 import EuphoriaKit
 import SwiftUI
 
-/// Shown the first time Euphoria opens: the few things only the person can do.
+/// Shown the first time Euphoria opens: the choice of a player, and then the few things only the person can do.
 struct WelcomeWindow: View {
-    @Bindable var model: AppModel
-    @Environment(\.dismissWindow) private var dismissWindow
+    let model: AppModel
 
     static let hasBeenSeen = "hasSeenWelcome"
+
+    /// The first time, no player is chosen until the person does.
+    @State private var hasPlayer = UserDefaults.standard.bool(forKey: hasBeenSeen)
+    @State private var isSettingUp = false
+
+    var body: some View {
+        Group {
+            if isSettingUp { SetupPage(model: model) { isSettingUp = false } } else { PlayerPage(model: model, hasPlayer: $hasPlayer) { isSettingUp = true } }
+        }
+        .padding(24)
+        .frame(width: 620)
+        .background(Color(white: 0.1))
+        .preferredColorScheme(.dark)
+        .tint(.novacane)
+        .ordinaryAppWhileOpen()
+        .onDisappear {
+            // Without a player it asks again the next time Euphoria opens.
+            if hasPlayer { UserDefaults.standard.set(true, forKey: Self.hasBeenSeen) }
+            isSettingUp = false
+        }
+    }
+}
+
+/// All the players, to choose the first one from.
+private struct PlayerPage: View {
+    @Bindable var model: AppModel
+    @Binding var hasPlayer: Bool
+    let next: () -> Void
+    /// Pictures of the players, by the look each one shows.
+    @State private var pictures: [Player: (look: Look, image: CGImage)] = [:]
+
+    private nonisolated static let tile = CGSize(width: 134, height: 84)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Welcome to Euphoria").font(.title.bold()).fontWidth(.expanded)
+                    Text("Classic music players, live on your desktop and lock screen. Which one is your first?").foregroundStyle(.secondary)
+                }
+                Spacer()
+                NovacaneLogo()
+            }
+            MoveFirst()
+            tiles(Player.classics)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("An African Childhood").font(.headline)
+                tiles(Player.africanChildhood)
+            }
+            HStack {
+                if hasPlayer {
+                    Picker("Finish", selection: $model.look.finish) {
+                        ForEach(Array(model.look.player.finishes.enumerated()), id: \.offset) { Text($1).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                } else {
+                    Text("You can change it whenever you like.").foregroundStyle(.secondary)
+                }
+                Spacer()
+                MainButton("Continue", action: next).disabled(!hasPlayer)
+            }
+            .frame(height: 32)
+        }
+        .task(id: model.look) { await draw() }
+    }
+
+    private func tiles(_ players: [Player]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(Self.tile.width), spacing: 12), count: 4), alignment: .leading, spacing: 12) {
+            ForEach(players) { tile($0) }
+        }
+    }
+
+    private func tile(_ each: Player) -> some View {
+        let isChosen = hasPlayer && each == model.look.player
+        return Button {
+            model.look.player = each
+            hasPlayer = true
+        } label: {
+            VStack(spacing: 5) {
+                ZStack {
+                    Color(white: 0.16)
+                    if let image = pictures[each]?.image { Image(decorative: image, scale: 2).resizable().scaledToFill() }
+                }
+                .frame(width: Self.tile.width, height: Self.tile.height)
+                .clipShape(.rect(cornerRadius: 8))
+                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(isChosen ? Color.novacane : .white.opacity(0.12), lineWidth: isChosen ? 3 : 1) }
+                Text(each.name).font(.callout).fontWeight(isChosen ? .semibold : .regular).foregroundStyle(isChosen ? .primary : .secondary)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(each.name)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+
+    /// Each player in its own room, in the finish it has now.
+    private func look(of player: Player) -> Look {
+        var look = model.look
+        look.player = player
+        look.background = nil
+        look.stand = nil
+        return look
+    }
+
+    private func draw() async {
+        for player in Player.allCases {
+            let look = look(of: player)
+            guard pictures[player]?.look != look, !Task.isCancelled else { continue }
+            if let image = await Self.picture(of: look, playing: model.state.playback) { pictures[player] = (look, image) }
+        }
+    }
+
+    @concurrent private static func picture(of look: Look, playing playback: PlaybackState) async -> CGImage? {
+        PlayerScene.still(of: look, playing: playback, size: tile, scale: 2)
+    }
+}
+
+/// What only the person can do.
+private struct SetupPage: View {
+    @Bindable var model: AppModel
+    let back: () -> Void
+    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -16,16 +138,13 @@ struct WelcomeWindow: View {
                 .accessibilityLabel("Preview of the wallpaper")
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Welcome to Euphoria").font(.title.bold()).fontWidth(.expanded)
-                    Text("Classic music players, live on your desktop and lock screen.").foregroundStyle(.secondary)
+                    Text("Bring it to your desktop").font(.title.bold()).fontWidth(.expanded)
+                    Text("Three things, and the \(model.look.player.name) is yours.").foregroundStyle(.secondary)
                 }
                 Spacer()
-                Image("NovacaneLogo").resizable().scaledToFit().frame(height: 38).accessibilityLabel("By Novacane")
+                NovacaneLogo()
             }
-            if WallpaperRegistration.mustMoveFirst {
-                Label("Move Euphoria to your Applications folder first. Quit it, drag it there in Finder, then open it again.", systemImage: "folder.badge.questionmark")
-                    .foregroundStyle(.yellow)
-            }
+            MoveFirst()
             VStack(alignment: .leading, spacing: 16) {
                 Step(1, "Make it your wallpaper", isDone: model.isWallpaperShowing) {
                     Text(model.isWallpaperShowing ? "Euphoria is on your desktop." : "Open Wallpaper settings, scroll down to Euphoria and choose it.")
@@ -50,22 +169,45 @@ struct WelcomeWindow: View {
                 }
             }
             HStack {
-                Label("Choose players and backgrounds from the radio in the menu bar.", systemImage: "radio").foregroundStyle(.secondary)
+                Label("Change players and backgrounds from the radio in the menu bar.", systemImage: "radio").foregroundStyle(.secondary)
                 Spacer()
-                Button { dismissWindow(id: "welcome") } label: {
-                    Text("Done").fontWeight(.semibold).foregroundStyle(.black).padding(.horizontal, 20).padding(.vertical, 7).background(Color.novacane, in: .capsule)
-                }
-                .buttonStyle(.plain) // the standard one turns grey, and too dark to read, when the window isn't in front
-                .keyboardShortcut(.defaultAction)
+                Button("Back", action: back)
+                MainButton("Done") { dismissWindow(id: "welcome") }
             }
         }
-        .padding(24)
-        .frame(width: 620)
-        .background(Color(white: 0.1))
-        .preferredColorScheme(.dark)
-        .tint(.novacane)
-        .ordinaryAppWhileOpen()
-        .onDisappear { UserDefaults.standard.set(true, forKey: Self.hasBeenSeen) }
+    }
+}
+
+private struct NovacaneLogo: View {
+    var body: some View { Image("NovacaneLogo").resizable().scaledToFit().frame(height: 38).accessibilityLabel("By Novacane") }
+}
+
+private struct MoveFirst: View {
+    var body: some View {
+        if WallpaperRegistration.mustMoveFirst {
+            Label("Move Euphoria to your Applications folder first. Quit it, drag it there in Finder, then open it again.", systemImage: "folder.badge.questionmark")
+                .foregroundStyle(.yellow)
+        }
+    }
+}
+
+/// The standard one turns grey, and too dark to read, when the window isn't in front.
+private struct MainButton: View {
+    let title: String, action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(_ title: String, action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).fontWeight(.semibold).foregroundStyle(isEnabled ? .black : Color(white: 0.65)).padding(.horizontal, 20).padding(.vertical, 7)
+                .background(isEnabled ? Color.novacane : Color(white: 0.25), in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(.defaultAction)
     }
 }
 
