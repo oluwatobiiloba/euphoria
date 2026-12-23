@@ -59,9 +59,12 @@ final class MacNowPlaying {
                           isPlaying: song.isPlaying, duration: song.duration, position: song.position, volume: nil, artworkURL: nil)
     }
 
-    /// Nil until it has arrived. It is only sent when asked for.
+    /// Whether macOS can be asked at the moment.
+    var isFollowing: Bool { input != nil }
+
+    /// Nil until it has arrived. It is only sent when asked for. The song may also be one a music app told about itself.
     func artwork(for song: NowPlaying) -> Data? {
-        guard case .mac(let app, _) = song.source else { return nil }
+        let app = song.source.bundleIdentifier
         if artwork?.song == [app, song.title, song.artist, song.album].joined(separator: "\n") { return artwork?.picture }
         send(.artwork, to: app)
         return nil

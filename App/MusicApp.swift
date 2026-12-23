@@ -20,6 +20,14 @@ enum MusicSource: Equatable, Sendable {
 
     var macApp: String? { if case .mac(let app, _) = self { app } else { nil } }
 
+    /// The bundle identifier of the app, whoever tells about it.
+    var bundleIdentifier: String {
+        switch self {
+        case .app(let app): app.rawValue
+        case .mac(let app, _): app
+        }
+    }
+
     var name: String {
         switch self {
         case .app(let app): app.name
@@ -38,6 +46,8 @@ struct NowPlaying: Sendable {
     /// Nil if it isn't known.
     var volume: Double?
     let artworkURL: URL?
+    /// Whether Apple Music plays it without it being in the person's library.
+    var isStreamed = false
 
     var track: String { [source.name, title, artist, album].joined(separator: "\n") }
 }
@@ -67,18 +77,21 @@ final class MusicRemote: @unchecked Sendable {
 
     /// What the app is playing, or nil if it has nothing loaded. The app must already be running: asking opens it.
     func nowPlaying(in app: MusicApp) async throws -> NowPlaying? {
-        let artwork = app == .spotify ? "try\nset coverAddress to artwork url of current track\nend try" : ""
+        let extra = app == .spotify ? "set coverAddress to artwork url of current track" : "set isStreamed to class of current track is URL track"
         let answer = try await run("""
             if player state is stopped then return {}
             set coverAddress to ""
-            \(artwork)
+            set isStreamed to false
+            try
+                \(extra)
+            end try
             return {player state is playing, name of current track, artist of current track, album of current track, ¬
-                duration of current track, player position, sound volume, coverAddress}
+                duration of current track, player position, sound volume, coverAddress, isStreamed}
             """, in: app)
-        guard answer.count == 8, let title = answer[1].stringValue else { return nil }
+        guard answer.count == 9, let title = answer[1].stringValue else { return nil }
         return NowPlaying(source: .app(app), title: title, artist: answer[2].stringValue ?? "", album: answer[3].stringValue ?? "", isPlaying: answer[0].booleanValue,
                           duration: answer[4].doubleValue / (app == .spotify ? 1000 : 1), position: answer[5].doubleValue, volume: answer[6].doubleValue / 100,
-                          artworkURL: answer[7].stringValue.flatMap(URL.init))
+                          artworkURL: answer[7].stringValue.flatMap(URL.init), isStreamed: answer[8].booleanValue)
     }
 
     /// Opens the app first if it isn't running.
