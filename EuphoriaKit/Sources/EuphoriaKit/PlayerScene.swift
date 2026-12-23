@@ -14,7 +14,7 @@ import VideoToolbox
 /// Not thread-safe. The wallpaper uses it from one queue.
 public final class PlayerScene: @unchecked Sendable {
     public let root = CALayer()
-    public let look: Look
+    public private(set) var look: Look
     /// Whether it needs a new `Moment` for every frame while music plays, or only every `Moment.stepDuration`.
     public private(set) var followsSound = false
     /// Whether something in it moves even without music.
@@ -25,7 +25,11 @@ public final class PlayerScene: @unchecked Sendable {
     public private(set) var isWandering = false
 
     private let world = CALayer()
-    private let photo: CGImage
+    private var photo: CGImage
+    private let photoLayer = CALayer()
+    private let folder: URL
+    /// Made when the picture is first moved, which only happens in the app.
+    private var parts: Backdrop.Parts?
     private let scale: CGFloat
     /// Pixels in one picture unit.
     private let density: CGFloat
@@ -43,10 +47,11 @@ public final class PlayerScene: @unchecked Sendable {
 
     public init?(look: Look, size: CGSize, scale: CGFloat, folder: URL = SharedState.folder) {
         guard let original = Self.picture(for: look), size.width > 0, size.height > 0 else { return nil }
-        let photo = look.background.flatMap { Backdrop.place(original, of: look, on: $0, in: folder) } ?? original
         let space = PictureSpace.bounds, visible = PictureSpace.visibleRect(filling: size), zoom = size.width / visible.width
+        let photo = look.background.flatMap { Backdrop.place(original, of: look, on: $0, in: folder, width: Int((space.width * zoom * scale).rounded(.up))) } ?? original
         self.look = look
         self.photo = photo
+        self.folder = folder
         self.scale = scale
         density = zoom * scale
         root.isGeometryFlipped = true
@@ -57,12 +62,25 @@ public final class PlayerScene: @unchecked Sendable {
         world.setAffineTransform(CGAffineTransform(scaleX: zoom, y: zoom))
         world.position = CGPoint(x: (space.minX - visible.minX) * zoom, y: (space.minY - visible.minY) * zoom)
         root.addSublayer(world)
-        let table = CALayer()
-        table.contents = photo
-        table.frame = space
-        world.addSublayer(table)
+        photoLayer.contents = photo
+        photoLayer.frame = space
+        world.addSublayer(photoLayer)
         build()
         if !neverRests { wanderingLight() }
+    }
+
+    /// Moves the picture under a player that stands on a table in it. The player stays as it is, so this is quick.
+    /// Returns whether it could be done.
+    public func move(to table: PictureTable) -> Bool {
+        guard look.pictureTable != nil, look.player.canChangeTables, let name = look.background else { return false }
+        if parts == nil, let original = Self.picture(for: look) {
+            parts = Backdrop.Parts(original, of: look, on: name, in: folder, width: Int((PictureSpace.bounds.width * density).rounded(.up)))?.reduced()
+        }
+        guard let new = parts?.together(table) else { return false }
+        look.pictureTable = table
+        photo = new
+        photoLayer.contents = new
+        return true
     }
 
     public func show(_ moment: Moment) {

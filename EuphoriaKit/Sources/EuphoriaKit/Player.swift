@@ -64,12 +64,15 @@ public struct Look: Codable, Equatable, Sendable {
     public var light = Light.day
     /// The name of a picture in Euphoria's folder to put behind the player, or nil for the player's own room.
     public var background: String?
+    /// The table in that picture for the player to stand on, or nil to stand on its own in front of the picture.
+    public var pictureTable: PictureTable?
     private var finishes = [Player.boom.rawValue: 1]
 
-    public init(player: Player = .boom, finish: Int = 1, light: Light = .day, background: String? = nil) {
+    public init(player: Player = .boom, finish: Int = 1, light: Light = .day, background: String? = nil, pictureTable: PictureTable? = nil) {
         self.player = player
         self.light = light
         self.background = background
+        self.pictureTable = pictureTable
         self.finish = finish
     }
 

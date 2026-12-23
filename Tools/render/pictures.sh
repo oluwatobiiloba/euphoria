@@ -11,5 +11,9 @@ for p in phone dial tape radio boom hifi torch trans tele gram; do
     [[ -s $band ]] && { $bin/clean 4 $band $bin/band.png; $bin/join $from $bin/band.png 490 1904 $bin/$p-$f-$l-joined.png; from=$bin/$p-$f-$l-joined.png }
     $bin/heic $from $2/$p-$f-$l.heic 0.7 &
   done; done; done; wait
+  for from in $1/*-mask-$p.png(N); do
+    [[ $from == */none-mask-* ]] && continue # the player with its table
+    $bin/solid $from $bin/$p-table.png; $bin/heic $bin/$p-table.png $2/$p-table.heic 0.9
+  done
   if [[ -s $1/none-mask-$p.png ]]; then $bin/solid $1/none-mask-$p.png $bin/$p-mask.png; $bin/heic $bin/$p-mask.png $2/$p-mask.heic 0.9; $bin/shadow $1/flat-soft.png $1/flat-soft-$p.png $2/$p-shadow.heic; fi
 done

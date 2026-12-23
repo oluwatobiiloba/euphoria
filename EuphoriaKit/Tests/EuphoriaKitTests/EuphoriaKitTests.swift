@@ -164,10 +164,24 @@ import Testing
         return NSBitmapImageRep(cgImage: image).colorAt(x: Int((x - space.minX) * k), y: Int((y - space.minY) * k))! // the raw values: AppKit labels them with another colour space
     }
 
-    @Test(arguments: Player.allCases) func onlyThePlayerIsKept(player: Player) throws {
+    /// In front of a picture, a player keeps everything but its wall.
+    @Test(arguments: Player.allCases) func aPlayerBringsItsTable(player: Player) throws {
         let (folder, name) = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let look = Look(player: player, finish: 0, background: name), photo = try #require(PlayerScene.picture(for: look))
+        let placed = try #require(Backdrop.place(photo, of: look, on: name, in: folder))
+        let wall = colour(placed, -110, -50)
+        #expect(wall.greenComponent > 0.9 && wall.blueComponent < 0.1)
+        for (x, y) in [(-110.0, 590.0), (400, 590), (910, 590)] + player.controls.filter({ $0.kind == .playPause }).map({ ($0.area.midX, $0.area.minY + 6) }) {
+            let before = colour(photo, x, y), after = colour(placed, x, y)
+            #expect(abs(before.redComponent - after.redComponent) < 0.06 && abs(before.greenComponent - after.greenComponent) < 0.06 && abs(before.blueComponent - after.blueComponent) < 0.06, "\(x), \(y)")
+        }
+    }
+
+    @Test(arguments: Player.allCases) func onATableInThePictureOnlyThePlayerIsKept(player: Player) throws {
+        let (folder, name) = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let look = Look(player: player, finish: 0, background: name, pictureTable: .usual), photo = try #require(PlayerScene.picture(for: look))
         let placed = try #require(Backdrop.place(photo, of: look, on: name, in: folder))
         let wall = colour(placed, -110, -50), table = colour(placed, -110, 590)
         #expect(wall.greenComponent > 0.9 && wall.blueComponent < 0.1)
@@ -177,6 +191,33 @@ import Testing
             let before = colour(photo, control.area.midX, control.area.minY + 6), after = colour(placed, control.area.midX, control.area.minY + 6)
             #expect(abs(before.redComponent - after.redComponent) < 0.06 && abs(before.greenComponent - after.greenComponent) < 0.06)
         }
+    }
+
+    /// While someone drags the picture, only the picture is drawn again. It must look as if all of it were.
+    @Test(arguments: [Player.radio, .phone, .gram]) func movingThePictureLooksLikeStartingAgain(player: Player) throws {
+        let (folder, name) = try makeFolder(), size = CGSize(width: 520, height: 342), goal = PictureTable(edge: 0.6, middle: 0.45, zoom: 1.3)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func bitmap(_ scene: PlayerScene) throws -> NSBitmapImageRep {
+            scene.show(Moment(SceneTests.track, levels: Levels(), artwork: Artwork.image(for: SceneTests.track)))
+            return NSBitmapImageRep(ciImage: CIImage(ioSurface: try #require(scene.snapshot())))
+        }
+        let moved = try #require(PlayerScene(look: Look(player: player, light: .dusk, background: name, pictureTable: .usual), size: size, scale: 2, folder: folder))
+        let before = try bitmap(moved)
+        #expect(moved.move(to: goal))
+        let after = try bitmap(moved), fresh = try bitmap(#require(PlayerScene(look: Look(player: player, light: .dusk, background: name, pictureTable: goal), size: size, scale: 2, folder: folder)))
+        func difference(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> CGFloat {
+            var sum: CGFloat = 0, count: CGFloat = 0
+            for x in stride(from: 3, to: 1040, by: 23) { for y in stride(from: 3, to: 684, by: 19) {
+                let a = a.colorAt(x: x, y: y)!, b = b.colorAt(x: x, y: y)!
+                sum += abs(a.redComponent - b.redComponent) + abs(a.greenComponent - b.greenComponent) + abs(a.blueComponent - b.blueComponent)
+                count += 3
+            } }
+            return sum / count
+        }
+        #expect(difference(after, fresh) < 0.004 && difference(before, fresh) > 0.02, "\(difference(after, fresh)), \(difference(before, fresh))")
+        // On its own table there is nothing to move, and the fireside radio has no other.
+        #expect(PlayerScene(look: Look(player: player, background: name), size: size, scale: 1, folder: folder)?.move(to: goal) == false)
+        #expect(PlayerScene(look: Look(player: .hearth, background: name, pictureTable: .usual), size: size, scale: 1, folder: folder)?.move(to: goal) == false)
     }
 
     @Test func aMissingPictureLeavesThePlayersRoom() throws {
@@ -196,7 +237,78 @@ import Testing
     /// The state file of an earlier version has no background.
     @Test func readsAnOlderLook() throws {
         let look = try JSONDecoder().decode(Look.self, from: Data(#"{"player":"hifi","light":"night","finishes":{"hifi":2}}"#.utf8))
-        #expect(look.player == .hifi && look.finish == 2 && look.light == .night && look.background == nil)
+        #expect(look.player == .hifi && look.finish == 2 && look.light == .night && look.background == nil && look.pictureTable == nil)
+    }
+}
+
+@Suite struct PictureTableTests {
+    /// A wall, and a table with a front: `back`, `front` and `bottom` are how far down they are, and `tilt` how much lower the right side is.
+    private func room(width: Int = 1600, height: Int = 1000, back: Double = 0.5, front: Double, bottom: Double, left: Double = 0, right: Double = 1, tilt: Double = 0) -> CGImage {
+        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB, bitmapInfo: pixelLayout)!, w = Double(width), h = Double(height)
+        func shape(_ colour: UInt32, _ points: [(Double, Double)]) {
+            context.setFillColor(hex(colour))
+            context.addLines(between: points.map { CGPoint(x: $0.0 * w, y: h - ($0.1 + ($0.0 - 0.5) * tilt) * h) })
+            context.fillPath()
+        }
+        shape(0xd8d2c4, [(-1, -1), (2, -1), (2, 2), (-1, 2)])
+        for x in stride(from: 0.03, to: 1, by: 0.11) { shape(0x5a7a68, [(x, 0.1), (x + 0.05, 0.1), (x + 0.05, 0.42), (x, 0.42)]) }
+        shape(0xa9764a, [(left + 0.15, back), (right - 0.15, back), (right, front), (left, front)])
+        shape(0x5f3c20, [(left, front), (right, front), (right, bottom), (left, bottom)])
+        return context.makeImage()!
+    }
+
+    @Test(arguments: [(0.8, 0.86), (0.7, 0.75), (0.9, 0.97)]) func findsTheFrontEdge(front: Double, bottom: Double) throws {
+        let table = try #require(PictureTable.find(in: room(front: front, bottom: bottom)))
+        #expect(abs(table.edge - front) < 0.012 && abs(table.middle - 0.5) < 0.02)
+    }
+
+    @Test func findsATiltedTableToOneSide() throws {
+        let table = try #require(PictureTable.find(in: room(front: 0.78, bottom: 0.84, left: 0.02, right: 0.86, tilt: 0.03)))
+        #expect(abs(table.edge - 0.78) < 0.015 && abs(table.middle - 0.44) < 0.03)
+    }
+
+    @Test func findsNothingWhereThereIsNoTable() {
+        let context = CGContext(data: nil, width: 1200, height: 800, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB, bitmapInfo: pixelLayout)!
+        context.setFillColor(hex(0x88aacc))
+        context.fill([CGRect(x: 0, y: 0, width: 1200, height: 800)])
+        #expect(PictureTable.find(in: context.makeImage()!) == nil)
+        for n in 0..<400 { // leaves, or pebbles
+            context.setFillColor(hex(UInt32(n * 7919 % 0xffffff)))
+            context.fillEllipse(in: CGRect(x: n * 379 % 1200, y: n * 211 % 800, width: 60, height: 40))
+        }
+        #expect(PictureTable.find(in: context.makeImage()!) == nil)
+    }
+
+    /// Wherever the table is and whatever the shape of the picture, it fills the screen with the table under the player.
+    @Test(arguments: Player.allCases) func thePictureAlwaysFillsTheScreen(player: Player) {
+        for size in [CGSize(width: 2560, height: 1440), CGSize(width: 1000, height: 1000), CGSize(width: 900, height: 1600)] {
+            for edge in [0.0, 0.5, 0.8, 1] { for middle in [0.0, 0.4, 1] { for zoom in [0, 1, 1.7] {
+                let table = PictureTable(edge: edge, middle: middle, zoom: zoom), frame = table.frame(of: size, for: player)
+                #expect(frame.insetBy(dx: -0.01, dy: -0.01).contains(PictureSpace.bounds))
+                #expect(abs(frame.width / frame.height - size.width / size.height) < 0.001)
+                #expect(abs(frame.minY + table.edge * frame.height - player.tableFront) < 0.01)
+            } } }
+        }
+    }
+
+    /// Nothing of a player may hang over the front of the table.
+    @Test(arguments: Player.allCases.filter(\.canChangeTables)) func thePlayerStandsBehindTheEdge(player: Player) throws {
+        let outline = try #require(PlayerScene.picture(named: "\(player.rawValue)-mask")), width = 1040, height = 660
+        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+        context.draw(outline, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let pixels = context.data!.assumingMemoryBound(to: UInt8.self), lowest = (0..<width * height).last { pixels[$0] > 128 }! / width - 60
+        #expect(abs(CGFloat(lowest) - player.foot) < 3 && player.foot + 15 < player.tableFront && player.tableFront < 595)
+    }
+
+    @Test func followsTheMouse() {
+        let size = CGSize(width: 2560, height: 1440), screen = CGSize(width: 520, height: 342), start = PictureTable(edge: 0.7, middle: 0.5, zoom: 1.4)
+        let down = start.moved(by: CGSize(width: 0, height: 20), on: screen, picture: size, player: .hifi), right = start.moved(by: CGSize(width: 20, height: 0), on: screen, picture: size, player: .hifi)
+        #expect(down.edge < start.edge && down.middle == start.middle && right.middle < start.middle && right.edge == start.edge && down.zoom == 1.4)
+    }
+
+    @Test func survivesTheTripThroughTheFile() throws {
+        let look = Look(player: .tape, background: "x", pictureTable: PictureTable(edge: 0.7, middle: 0.4, zoom: 1.2))
+        #expect(try JSONDecoder().decode(Look.self, from: JSONEncoder().encode(look)) == look)
     }
 }
 
@@ -371,7 +483,7 @@ import Testing
             for finish in player.finishes.indices {
                 for light in Light.allCases { #expect(PlayerScene.picture(for: Look(player: player, finish: finish, light: light)) != nil) }
             }
-            for part in ["mask", "shadow"] where player != .hearth || part == "mask" { #expect(PlayerScene.picture(named: "\(player.rawValue)-\(part)") != nil) }
+            for part in ["mask", "shadow", "table"] where player != .hearth || part == "mask" { #expect(PlayerScene.picture(named: "\(player.rawValue)-\(part)") != nil) }
         }
     }
 

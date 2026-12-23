@@ -4,7 +4,7 @@ Classic music players as a live Mac wallpaper, on the desktop, on the lock scree
 follow Spotify, Apple Music, music sent to the Mac over AirPlay and anything else that plays, such as a browser,
 and their buttons and knobs work.
 
-Needs macOS 26 or later. Versions 0.3 and 0.3.1 have been tested on macOS 27, and 0.2.1 also on macOS 26, in a
+Needs macOS 26 or later. Versions 0.3 to 0.4 have been tested on macOS 27, and 0.2.1 also on macOS 26, in a
 virtual Mac. Euphoria uses private macOS interfaces for the wallpaper and for controls on the lock
 screen, so a macOS update can break it, and it can't go in the Mac App Store.
 
@@ -12,7 +12,7 @@ screen, so a macOS update can break it, and it can't go in the Mac App Store.
 
 This is a beta, tested on one Mac and one virtual Mac so far. It needs an Apple silicon Mac.
 
-1. **[Download Euphoria](https://github.com/oluwatobiiloba/euphoria/releases/download/v0.3.1/Euphoria-0.3.1.dmg)** and open the file.
+1. **[Download Euphoria](https://github.com/oluwatobiiloba/euphoria/releases/download/v0.4/Euphoria-0.4.dmg)** and open the file.
 2. Drag Euphoria into Applications, then open it from there.
 3. Follow the welcome window: choose **Euphoria** in System Settings > Wallpaper, and allow it to control your
    music app. After that, Euphoria is in the menu bar, and
@@ -69,7 +69,7 @@ pictures, make the website's again:
   After `npm install` there, this renders a red torch radio in daylight, with sample music on its displays:
   `node drive.mjs out 8990 '1200&view=player&demo=1&tiles=3' 90 '[["parlour","day","torch",0]]'`
   Add `&crop=290,550,250,415` to render only that part of the picture, for a close look.
-  `all.sh <folder>` renders every finish and light of ten players, their outlines and their shadows, and
+  `all.sh <folder>` renders every finish and light of ten players, their outlines (alone, and with their tables) and their shadows, and
   `pictures.sh <folder> <Resources/Players>` turns them into the kit's pictures. The app icon is `view=icon`.
   The eleventh, the radio over the fire, is `hearth.sh`: photographs, and a simulated fire filmed in each light.
   It needs `assets.py` first, which downloads the photo scans it is made of.
