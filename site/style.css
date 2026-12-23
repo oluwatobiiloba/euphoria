@@ -14,6 +14,7 @@
   --brick: #35160d;
   --olive: #48541d;
   --violet: #4a4478;
+  --paper: #ddd4bf;
   --edge: clamp(20px, 3.2vw, 56px);
 }
 
@@ -144,6 +145,17 @@ dd { margin: .4rem 0 0; }
 .monitor::after { width: 24%; height: clamp(1.25rem, 3.4vw, 3.25rem); margin: 0 auto; clip-path: polygon(16% 0, 84% 0, 88% 82%, 100% 82%, 100% 100%, 0 100%, 0 82%, 12% 82%); }
 .laptop::after { height: clamp(6px, .8vw, 12px); margin: 0 -4%; border-radius: 2px 2px 10px 10px; }
 
+.yours { background: var(--paper); color: var(--ink); padding: 0; display: grid; grid-template-columns: minmax(0, 38fr) minmax(0, 62fr); }
+.yours .say { padding: clamp(3rem, 5vw, 5rem) clamp(1.75rem, 3.4vw, 3.5rem) clamp(3rem, 5vw, 5rem) var(--edge); align-self: center; }
+.yours h2 { font-size: clamp(2.5rem, 4.1vw, 4rem); }
+.yours h2 + p { margin-top: 1.25rem; }
+.yours p + p { margin-top: .8rem; }
+.yours .key { margin-top: 1.75rem; }
+.yours .key + .needs { margin-top: 1.1rem; }
+.yours figure { position: relative; min-height: min(62vw * .65, 54rem); }
+.yours img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.yours figcaption { position: absolute; left: 0; bottom: 0; padding: .55rem 1rem .6rem; background: var(--paper); }
+
 .setup { background: var(--olive); }
 .setup ol { counter-reset: step; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5rem clamp(1.5rem, 4vw, 4rem); margin: clamp(2.5rem, 5vw, 4.5rem) 0; }
 .setup li { counter-increment: step; }
@@ -176,12 +188,13 @@ footer ul { display: flex; flex-wrap: wrap; gap: .5rem 2rem; }
   .lights { margin-left: -.7rem; }
   .players { gap: 1.1rem; padding-top: .5rem; }
   .players label { flex-shrink: 0; }
-  .heading, .childhood, dl, .setup ol, .before, .desk { grid-template-columns: minmax(0, 1fr); }
+  .heading, .childhood, .yours, dl, .setup ol, .before, .desk { grid-template-columns: minmax(0, 1fr); }
   .follows figure, .follows figure.wide { grid-column: 1 / -1; }
   .follows .scene { height: auto; aspect-ratio: 1.25; }
   .follows .wide .scene { aspect-ratio: 2; }
   .childhood .scene { min-height: 0; aspect-ratio: 1.2; }
-  .childhood .say { padding: 2.5rem var(--edge) 3.5rem; }
+  .childhood .say, .yours .say { padding: 2.5rem var(--edge) 3.5rem; }
+  .yours figure { order: -1; min-height: 0; aspect-ratio: 1.2; }
   .lock .scene { height: auto; aspect-ratio: 1; }
   .day figcaption { font-size: 1.0625rem; padding-left: 1rem; }
 }
