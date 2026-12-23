@@ -174,7 +174,8 @@ export function build(s, { player, finish, light }) {
     },
     hearth() {
       const glow = [180, 384, 440, 216], picture = [77, 151, 142, 142], dial = [299, 199, 202, 42];
-      s.film(`film/fire-${light}.mp4`, [120, 372, 560, 228]);
+      // Cloudflare and browsers keep a film for a week. Raise the number when the films change.
+      s.film(`film/fire-${light}.mp4?2`, [120, 372, 560, 228]);
       s.flare(.22, p => p.glow(glow, [[0, '#ffa040e6'], [.4, '#ff7a1a66'], [1, '#ff5a0000']], Infinity));
       s.display(picture, { depth: 1.135, blend: 'multiply', key: track }, (p, m) => p.image(m.artwork, picture));
       s.lamp(dial, .08, p => p.clipped(dial, 0, () => p.glow([269, 179, 262, 82], AMBER)));
