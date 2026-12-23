@@ -723,3 +723,16 @@ import Testing
         #expect(isPink(button.midY) && !isPink(size.height - button.midY))
     }
 }
+
+struct PlayerPictureTests {
+    /// The welcome window shows these to choose a player by.
+    @Test func everyPlayerHasASmallPicture() throws {
+        var seen: Set<Data> = []
+        for player in Player.allCases {
+            let picture = try #require(PlayerScene.still(of: Look(player: player, finish: 0), playing: .nothing, size: CGSize(width: 134, height: 84), scale: 2))
+            #expect(picture.width == 268 && picture.height == 168)
+            seen.insert(try #require(picture.dataProvider?.data) as Data)
+        }
+        #expect(seen.count == Player.allCases.count)
+    }
+}

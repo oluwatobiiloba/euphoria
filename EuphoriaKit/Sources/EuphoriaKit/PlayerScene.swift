@@ -107,14 +107,27 @@ public final class PlayerScene: @unchecked Sendable {
         surface.lock(options: [], seed: nil)
         defer { surface.unlock(options: [], seed: nil) }
         guard let bitmap = CGContext(data: surface.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: surface.bytesPerRow, space: sRGB, bitmapInfo: pixelLayout) else { return nil }
+        draw(in: bitmap)
+        if let name = sRGB.copyPropertyList() { IOSurfaceSetValue(surface, kIOSurfaceColorSpace, name) }
+        return surface
+    }
+
+    /// A small picture of a player, to choose it by.
+    public static func still(of look: Look, playing playback: PlaybackState, size: CGSize, scale: CGFloat) -> CGImage? {
+        guard let scene = PlayerScene(look: look, size: size, scale: scale),
+              let bitmap = CGContext(data: nil, width: Int((size.width * scale).rounded()), height: Int((size.height * scale).rounded()), bitsPerComponent: 8, bytesPerRow: 0, space: sRGB, bitmapInfo: pixelLayout) else { return nil }
+        scene.show(Moment(playback, levels: Levels(), artwork: Artwork.image(for: playback)))
+        scene.draw(in: bitmap)
+        return bitmap.makeImage()
+    }
+
+    private func draw(in bitmap: CGContext) {
         // The scene's y points down and the bitmap's up.
-        bitmap.concatenate(CGAffineTransform(a: scale, b: 0, c: 0, d: -scale, tx: 0, ty: CGFloat(height)))
+        bitmap.concatenate(CGAffineTransform(a: scale, b: 0, c: 0, d: -scale, tx: 0, ty: CGFloat(bitmap.height)))
         let frames = films.map(\.contents)
         for layer in films { layer.contents = layer.contents.flatMap(Self.still) }
         root.render(in: bitmap)
         for (layer, frame) in zip(films, frames) { layer.contents = frame }
-        if let name = sRGB.copyPropertyList() { IOSurfaceSetValue(surface, kIOSurfaceColorSpace, name) }
-        return surface
     }
 
     private static func still(_ frame: Any) -> CGImage? {

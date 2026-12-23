@@ -1,5 +1,9 @@
 # Changes
 
+## 0.4.1
+
+- Choose your first player, and its finish, when you open Euphoria for the first time.
+
 ## 0.4
 
 - Players sit properly in your own pictures. A player now brings its own table and puts your picture behind it, so any picture works.
