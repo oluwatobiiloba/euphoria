@@ -105,6 +105,8 @@ final class AppModel {
     /// The app the controls go to if only macOS tells about it.
     private var macApp: String?
     private var track: String?
+    /// The last cover Apple Music itself gave, and the album it was for.
+    private var lastMusicArtwork: (picture: Data, album: String)?
     private var isLocked = false
     private var windows: [ControlWindow] = []
     private let lockScreen = LockScreenSpace()
@@ -342,10 +344,14 @@ final class AppModel {
     private func loadArtwork(of playing: NowPlaying) async {
         // A song that is still loading may not have its artwork yet.
         var data: Data?
-        for wait in [0, 0.5, 0.5, 1, 2, 5, 10] {
+        for (attempt, wait) in [0, 0.5, 0.5, 1, 2, 5, 10].enumerated() {
             try? await Task.sleep(for: .seconds(wait))
             guard playing.track == track else { return }
-            data = if case .mac = playing.source { mac?.artwork(for: playing) } else { await music.artwork(for: playing) }
+            data = switch playing.source {
+            case .mac: mac?.artwork(for: playing)
+            case .app(.spotify): await music.artwork(for: playing)
+            case .app(.music): await musicArtwork(for: playing, macOSOnly: attempt < 3)
+            }
             if data?.isEmpty == false { break }
         }
         guard playing.track == track else { return }
@@ -360,6 +366,21 @@ final class AppModel {
         } catch {
             log.error("could not save the artwork: \(error, privacy: .public)")
         }
+    }
+
+    /// For a song that is streamed, Apple Music can go on answering with the cover of the one before for as long as it
+    /// plays. macOS has the right one, so Apple Music is only asked if macOS has none. For a song in the library it is
+    /// the other way round: Apple Music has the right one, and macOS may only have a grey note.
+    private func musicArtwork(for playing: NowPlaying, macOSOnly: Bool) async -> Data? {
+        if playing.isStreamed {
+            if let picture = mac?.artwork(for: playing), !picture.isEmpty { return picture }
+            if macOSOnly, mac?.isFollowing == true { return nil }
+        }
+        guard let picture = await music.artwork(for: playing), !picture.isEmpty else { return nil }
+        // The same picture for another album is left over. A drawn sleeve is better than the wrong cover.
+        if playing.isStreamed, let last = lastMusicArtwork, last.picture == picture, last.album != playing.album { return nil }
+        lastMusicArtwork = (picture, playing.album)
+        return picture
     }
 
     // MARK: Controls
