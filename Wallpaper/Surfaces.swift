@@ -14,11 +14,14 @@ final class Surfaces: @unchecked Sendable {
         var size = CGSize(width: 1512, height: 982)
         var scale: CGFloat = 2
         var isActive = true
+        var display: Int?
         /// macOS keeps one of these ready for the screen saver, next to the one on the desktop, or uses that one.
         var isForScreenSaver = false
         var scene: PlayerScene?
         var removal: DispatchWorkItem?
         var still: (picture: IOSurface, taken: Date)?
+
+        func look(in state: SharedState) -> Look { state.look(on: display, forScreenSaver: isForScreenSaver) }
     }
 
     private let queue = DispatchQueue(label: "com.novacaneapp.Euphoria.surfaces")
@@ -26,6 +29,7 @@ final class Surfaces: @unchecked Sendable {
     private var state = SharedState.read() ?? SharedState()
     private lazy var artwork = Artwork.image(for: state.playback)
     private var levels = Levels()
+    private var sound = SoundSource()
     private var frame = 0
     private var clock: (timer: DispatchSourceTimer, interval: TimeInterval)?
 
@@ -100,7 +104,7 @@ final class Surfaces: @unchecked Sendable {
             if [old.playback.title, old.playback.artist, old.playback.artwork] != [new.playback.title, new.playback.artist, new.playback.artwork] {
                 artwork = Artwork.image(for: new.playback)
             }
-            for (id, surface) in surfaces where surface.scene?.look != new.look(forScreenSaver: surface.isForScreenSaver) { buildScene(id) }
+            for (id, surface) in surfaces where surface.scene?.look != surface.look(in: new) { buildScene(id) }
             drawFrame()
             keepTime()
         }
@@ -113,7 +117,8 @@ final class Surfaces: @unchecked Sendable {
         let size = request.size ?? surface.size, scale = request.scale ?? surface.scale
         if let activity = request.activity { surface.isActive = activity == "active" }
         if let mode = request.mode { surface.isForScreenSaver = mode == "idle" }
-        let isNew = surface.scene?.look != state.look(forScreenSaver: surface.isForScreenSaver) || size != surface.size || scale != surface.scale
+        surface.display = request.display ?? surface.display
+        let isNew = surface.scene?.look != surface.look(in: state) || size != surface.size || scale != surface.scale
         surface.size = size
         surface.scale = scale
         surfaces[request.id] = surface
@@ -129,7 +134,7 @@ final class Surfaces: @unchecked Sendable {
     /// Puts the chosen player on a surface, fading from the one before.
     private func buildScene(_ id: UUID) {
         guard let surface = surfaces[id] else { return }
-        guard let scene = PlayerScene(look: state.look(forScreenSaver: surface.isForScreenSaver), size: surface.size, scale: surface.scale) else { return log.error("could not build the scene") }
+        guard let scene = PlayerScene(look: surface.look(in: state), size: surface.size, scale: surface.scale) else { return log.error("could not build the scene") }
         let old = surface.scene
         scene.isScreenSaver = surface.isForScreenSaver
         surfaces[id]?.scene = scene
@@ -149,8 +154,8 @@ final class Surfaces: @unchecked Sendable {
     }
 
     private func drawFrame() {
-        let now = Date.now, isPlaying = state.playback.isPlaying
-        levels.follow(isPlaying ? Levels.simulated(at: state.playback.position(at: now)) : Levels.silence)
+        let now = Date.now
+        levels.follow(sound.sound(for: state, at: now))
         let moment = Moment(state.playback, levels: levels, artwork: artwork, at: now)
         // A screen saver nobody is looking at only needs to stay roughly right.
         frame += 1
@@ -194,6 +199,6 @@ final class Surfaces: @unchecked Sendable {
 
     private func describe(_ what: String, _ request: SurfaceRequest) {
         let size = request.size.map { "\(Int($0.width))x\(Int($0.height))@\(request.scale ?? 0)" } ?? "-"
-        log.notice("\(what, privacy: .public) \(request.id.uuidString.prefix(4), privacy: .public) \(size, privacy: .public) mode \(request.mode ?? "-", privacy: .public) activity \(request.activity ?? "-", privacy: .public)")
+        log.notice("\(what, privacy: .public) \(request.id.uuidString.prefix(4), privacy: .public) \(size, privacy: .public) display \(request.display ?? 0, privacy: .public) mode \(request.mode ?? "-", privacy: .public) activity \(request.activity ?? "-", privacy: .public)")
     }
 }

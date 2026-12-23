@@ -60,6 +60,7 @@ struct SurfaceRequest {
     let id: UUID
     var size: CGSize?
     var scale: CGFloat?
+    var display: Int?
     /// "default" on the desktop, "locked" on the lock screen, "idle" as a screen saver.
     var mode: String?
     var activity: String?
@@ -70,6 +71,7 @@ struct SurfaceRequest {
         if let destination = find(in: request, { label, value in label == "destination" ? value : nil }) {
             size = find(in: destination) { $0 == "size" ? $1 as? CGSize : nil }
             scale = find(in: destination) { $0 == "scaleFactor" ? $1 as? CGFloat : nil }
+            display = find(in: destination) { $0 == "directDisplayID" ? ($1 as? UInt32).map(Int.init) : nil }
         }
         mode = find(in: request) { $0 == "presentationMode" ? caseName($1) : nil }
         activity = find(in: request) { $0 == "activityState" ? caseName($1) : nil }

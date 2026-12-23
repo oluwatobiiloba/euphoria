@@ -128,6 +128,7 @@ struct ScenePreview: NSViewRepresentable {
         private var scene: PlayerScene?
         private var artwork: CGImage?
         private var levels = Levels()
+        private var sound = SoundSource()
         private var timer: Timer?
 
         override func viewDidMoveToWindow() {
@@ -153,7 +154,7 @@ struct ScenePreview: NSViewRepresentable {
             }
             let picture = artwork ?? Artwork.image(for: state.playback)
             artwork = picture
-            levels.follow(state.playback.isPlaying ? Levels.simulated(at: state.playback.position(at: .now)) : Levels.silence)
+            levels.follow(sound.sound(for: state))
             scene?.show(Moment(state.playback, levels: levels, artwork: picture))
             CATransaction.commit()
         }

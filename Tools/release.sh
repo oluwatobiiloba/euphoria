@@ -38,22 +38,22 @@ ditto "$work/DerivedData/Build/Products/Release/Euphoria.app" "$app"
 helper="$app/Contents/Helpers/EuphoriaWallpaper.app"
 
 # The programs carry debugging notes with the full paths of the source files, and so the name of whoever built them.
-airplay="$app/Contents/Frameworks/EuphoriaAirPlay.dylib"
-programs=("$app/Contents/MacOS/Euphoria" "$airplay" "$helper/Contents/MacOS/EuphoriaWallpaper" "$helper/Contents/Extensions/EuphoriaWallpaper.appex/Contents/MacOS/EuphoriaWallpaper")
+listener="$app/Contents/Frameworks/EuphoriaNowPlaying.dylib"
+programs=("$app/Contents/MacOS/Euphoria" "$listener" "$helper/Contents/MacOS/EuphoriaWallpaper" "$helper/Contents/Extensions/EuphoriaWallpaper.appex/Contents/MacOS/EuphoriaWallpaper")
 strip -S -x "${programs[@]}"
 if grep -a -q -F -e "$HOME" -e "$work" "${programs[@]}"; then
   echo "A program still contains a path from this Mac, so I stopped." >&2
   exit 1
 fi
 
-# From the inside out: the updater, the AirPlay helper, the wallpaper, the small app that holds it, then Euphoria.
+# From the inside out: the updater, the Now Playing helper, the wallpaper, the small app that holds it, then Euphoria.
 sign() { codesign --force --timestamp --options runtime --sign "$identity" "$@"; }
 sparkle="$app/Contents/Frameworks/Sparkle.framework"
 rm -rf "$sparkle/XPCServices" "$sparkle/Versions/B/XPCServices" # only sandboxed apps need these
 sign "$sparkle/Versions/B/Autoupdate"
 sign "$sparkle/Versions/B/Updater.app"
 sign "$sparkle"
-sign "$airplay"
+sign "$listener"
 sign --entitlements Wallpaper/EuphoriaWallpaper.entitlements "$helper/Contents/Extensions/EuphoriaWallpaper.appex"
 sign "$helper"
 sign --entitlements App/Euphoria.entitlements "$app"

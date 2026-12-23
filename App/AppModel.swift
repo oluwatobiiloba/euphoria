@@ -5,10 +5,12 @@ import ServiceManagement
 /// Follows the music, runs the controls, and tells the wallpaper what to show.
 @MainActor @Observable
 final class AppModel {
+    static let shared = AppModel()
+
     private(set) var state = SharedState.read() ?? SharedState()
     /// Why nothing is playing, if there is something the person can do about it.
     private(set) var blockedApp: MusicApp?
-    /// The app the controls go to, unless the music comes over AirPlay.
+    /// The music app the controls go to, unless `macApp` is set.
     private(set) var source = UserDefaults.standard.string(forKey: "source").flatMap(MusicApp.init)
 
     /// The chosen light, or nil to follow the time of day.
@@ -39,6 +41,35 @@ final class AppModel {
         }
     }
 
+    /// Whether to follow a browser, a podcast app and so on, and not only the music apps and AirPlay.
+    var followsAnyApp = UserDefaults.standard.object(forKey: "followsAnyApp") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(followsAnyApp, forKey: "followsAnyApp")
+            Task { await refresh() }
+        }
+    }
+
+    /// Whether the players' own buttons make a noise.
+    var makesSounds = UserDefaults.standard.object(forKey: "makesSounds") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(makesSounds, forKey: "makesSounds") }
+    }
+
+    /// Whether the meters move with the real sound of the app that plays, which macOS asks the person about.
+    var followsRealSound = UserDefaults.standard.bool(forKey: "followsRealSound") {
+        didSet {
+            UserDefaults.standard.set(followsRealSound, forKey: "followsRealSound")
+            state.hasRealSound = followsRealSound
+            publish()
+            followSound()
+            if !followsRealSound { HeardSong.forgetAll() }
+        }
+    }
+
+    /// Why the meters can't follow the real sound, if they can't.
+    private(set) var hearing = SoundFollower.Hearing.fine
+    /// The name of the app or device that plays.
+    private(set) var sourceName = ""
+
     var hideItems = UserDefaults.standard.string(forKey: "hideItems").flatMap(HideItems.init) ?? .never {
         didSet {
             UserDefaults.standard.set(hideItems.rawValue, forKey: "hideItems")
@@ -64,11 +95,15 @@ final class AppModel {
         }
     }
 
+    private let sounds = PlayerSounds()
     private let desktopItems = DesktopItems()
     private var tidying: Task<Void, Never>?
     @ObservationIgnored private lazy var music = MusicRemote { [weak self] in Task { await self?.refresh() } }
-    @ObservationIgnored private var airPlay: AirPlay?
-    private var isAirPlay = false
+    @ObservationIgnored private var mac: MacNowPlaying?
+    @ObservationIgnored private var sound: SoundFollower?
+    private var areScreensAsleep = false
+    /// The app the controls go to if only macOS tells about it.
+    private var macApp: String?
     private var track: String?
     private var isLocked = false
     private var windows: [ControlWindow] = []
@@ -101,15 +136,92 @@ final class AppModel {
         }
     }
 
-    init() {
+    // MARK: Players for a display, a time of day, or a Focus
+
+    struct Display: Identifiable, Hashable {
+        /// Stays the same when it is connected again, unlike its number.
+        let id: String
+        let number: Int
+        let name: String
+    }
+
+    private(set) var displays: [Display] = []
+    private var displayPlayers = UserDefaults.standard.dictionary(forKey: "displayPlayers") as? [String: String] ?? [:]
+    private var dayPlayers = UserDefaults.standard.dictionary(forKey: "dayPlayers") as? [String: String] ?? [:]
+
+    /// The player of one display, or nil for the main one.
+    subscript(playerOn display: Display) -> Player? {
+        get { displayPlayers[display.id].flatMap(Player.init) }
+        set {
+            displayPlayers[display.id] = newValue?.rawValue
+            UserDefaults.standard.set(displayPlayers, forKey: "displayPlayers")
+            followDisplays()
+        }
+    }
+
+    /// The player to change to when a part of the day begins, or nil to leave it.
+    subscript(playerIn part: DayPart) -> Player? {
+        get { dayPlayers[part.rawValue].flatMap(Player.init) }
+        set {
+            dayPlayers[part.rawValue] = newValue?.rawValue
+            UserDefaults.standard.set(dayPlayers, forKey: "dayPlayers")
+            if let newValue, part == DayPart.current().part { choose(newValue) }
+        }
+    }
+
+    /// The player for as long as a Focus is on. The one from before comes back after it.
+    var focusPlayer: Player? {
+        didSet {
+            let key = "playerBeforeFocus", before = UserDefaults.standard.string(forKey: key).flatMap(Player.init)
+            if let focusPlayer {
+                if before == nil { UserDefaults.standard.set(look.player.rawValue, forKey: key) }
+                look.player = focusPlayer
+            } else if let before {
+                UserDefaults.standard.removeObject(forKey: key)
+                look.player = before
+            }
+        }
+    }
+
+    /// Changes the player, or, during a Focus with its own player, the one to come back to.
+    private func choose(_ player: Player) {
+        let key = "playerBeforeFocus"
+        if UserDefaults.standard.string(forKey: key) == nil { look.player = player } else { UserDefaults.standard.set(player.rawValue, forKey: key) }
+    }
+
+    /// Only when a part of the day begins, so that a player picked by hand stays until the next one.
+    private func followDay() {
+        let now = DayPart.current(), key = "dayPartBegan"
+        guard UserDefaults.standard.object(forKey: key) as? Date != now.began else { return }
+        UserDefaults.standard.set(now.began, forKey: key)
+        if let player = self[playerIn: now.part] { choose(player) }
+    }
+
+    private func followDisplays() {
+        displays = NSScreen.screens.compactMap { screen in
+            guard let number = screen.displayNumber, let id = CGDisplayCreateUUIDFromDisplayID(UInt32(number))?.takeRetainedValue() else { return nil }
+            return Display(id: CFUUIDCreateString(nil, id) as String, number: number, name: screen.localizedName)
+        }
+        let own = displays.reduce(into: [Int: Player]()) { $0[$1.number] = self[playerOn: $1] }
+        if own != state.displays ?? [:] {
+            state.displays = own
+            publish()
+        }
+        placeControls()
+    }
+
+    private init() {
         state.playback = .nothing
         state.isScreenSaverOn = false
         state.look.light = light ?? .outside()
+        state.hasRealSound = followsRealSound
         publish()
         Task { await WallpaperRegistration.registerIfNeeded() }
-        airPlay = AirPlay { [weak self] in Task { await self?.refresh() } }
-        listen(to: .default, NSApplication.didFinishLaunchingNotification.rawValue) { $0.placeControls() }
-        listen(to: .default, NSApplication.didChangeScreenParametersNotification.rawValue) { $0.placeControls() }
+        // A Focus may have begun or ended while Euphoria was closed.
+        Task { focusPlayer = try? await PlayerDuringFocus.current.player?.player }
+        mac = MacNowPlaying { [weak self] in Task { await self?.refresh() } }
+        listen(to: .default, NSApplication.didFinishLaunchingNotification.rawValue) { $0.followDisplays() }
+        listen(to: .default, NSApplication.didChangeScreenParametersNotification.rawValue) { $0.followDisplays() }
         // Nothing moves the wallpaper on without the app, so it shouldn't look as if it were still playing.
         listen(to: .default, NSApplication.willTerminateNotification.rawValue) {
             $0.state.playback = .nothing
@@ -127,6 +239,9 @@ final class AppModel {
         for moment in [NSMenu.didBeginTrackingNotification, NSApplication.didBecomeActiveNotification] {
             listen(to: .default, moment.rawValue) { $0.loginItem = SMAppService.mainApp.status }
         }
+        let workspace = NSWorkspace.shared.notificationCenter
+        listen(to: workspace, NSWorkspace.screensDidSleepNotification.rawValue) { $0.areScreensAsleep = true; $0.followSound() }
+        listen(to: workspace, NSWorkspace.screensDidWakeNotification.rawValue) { $0.areScreensAsleep = false; $0.followSound() }
         observeSystemNotification(WallpaperPresence.changed) { [weak self] in self?.followWallpaper() }
         tidyDesktop()
         for app in MusicApp.allCases { listen(to: system, app.notification) { model in Task { await model.refresh() } } }
@@ -134,6 +249,7 @@ final class AppModel {
             while let self {
                 await refresh()
                 followLight()
+                followDay()
                 // macOS may have written down the choice only after showing it.
                 if isWallpaperShowing != WallpaperPresence.isOnDesktop { followWallpaper() }
                 // Track changes arrive as notifications. This catches the rest, such as seeking inside the app.
@@ -159,10 +275,12 @@ final class AppModel {
 
         // The last app used goes first, but one that is playing beats one that is paused.
         let running = MusicApp.allCases.filter(\.isRunning).sorted { a, b in a == source && b != source }
-        var best: NowPlaying?, blocked: MusicApp?
+        var best: NowPlaying?, blocked: MusicApp?, answered: Set<String> = []
         for app in running {
             do {
-                guard let found = try await music.nowPlaying(in: app) else { continue }
+                let answer = try await music.nowPlaying(in: app)
+                answered.insert(app.rawValue)
+                guard let found = answer else { continue }
                 if best == nil || found.isPlaying && best?.isPlaying == false { best = found }
                 if found.isPlaying { break }
             } catch MusicError.waitingForAnswer {
@@ -173,8 +291,10 @@ final class AppModel {
                 log.error("could not read \(app.name, privacy: .public): \(error, privacy: .public)")
             }
         }
+        // macOS also tells about a music app that can't be asked, because the person hasn't allowed it.
         // If nothing is playing, what was shown last stays.
-        if var song = airPlay?.now, best == nil || best?.isPlaying == false && (song.isPlaying || isAirPlay) {
+        if var song = mac?.song(last: macApp, anyApp: followsAnyApp, except: answered),
+           best == nil || best?.isPlaying == false && (song.isPlaying || macApp == song.source.macApp) {
             song.volume = await music.macVolume()
             best = song
         }
@@ -182,18 +302,25 @@ final class AppModel {
         blockedApp = best == nil ? blocked : nil
         guard let best else {
             track = nil
-            isAirPlay = false
+            macApp = nil
             var nothing = PlaybackState.nothing
             nothing.volume = state.playback.volume
             if state.playback.title != nothing.title || state.playback.isPlaying { update { $0 = nothing } }
+            followSound()
             return
         }
-        isAirPlay = best.source == .airPlay
-        if case .app(let app) = best.source, source != app {
-            source = app
-            UserDefaults.standard.set(app.rawValue, forKey: "source")
+        switch best.source {
+        case .mac(let app, _): macApp = app
+        case .app(let app):
+            macApp = nil
+            if source != app {
+                source = app
+                UserDefaults.standard.set(app.rawValue, forKey: "source")
+            }
         }
         let isNew = best.track != track
+        track = best.track
+        sourceName = best.source.name
         update { playback in
             if isNew {
                 playback.title = best.title
@@ -208,10 +335,8 @@ final class AppModel {
                 playback.setPosition(best.position)
             }
         }
-        if isNew {
-            track = best.track
-            Task { await loadArtwork(of: best) }
-        }
+        followSound()
+        if isNew { Task { await loadArtwork(of: best) } }
     }
 
     private func loadArtwork(of playing: NowPlaying) async {
@@ -220,7 +345,7 @@ final class AppModel {
         for wait in [0, 0.5, 0.5, 1, 2, 5, 10] {
             try? await Task.sleep(for: .seconds(wait))
             guard playing.track == track else { return }
-            data = if playing.source == .airPlay { airPlay?.artwork(for: playing) } else { await music.artwork(for: playing) }
+            data = if case .mac = playing.source { mac?.artwork(for: playing) } else { await music.artwork(for: playing) }
             if data?.isEmpty == false { break }
         }
         guard playing.track == track else { return }
@@ -258,9 +383,10 @@ final class AppModel {
         send(.setVolume(state.playback.volume))
     }
 
-    private func handle(_ touch: Touch, on control: Control) {
+    private func handle(_ touch: Touch, on control: Control, of player: Player) {
         if case .turn = touch {} else { log.notice("\(control.label, privacy: .public), locked \(self.isLocked, privacy: .public)") }
         let playback = state.playback
+        if makesSounds, touch.isDone { sounds.play(for: control.kind, on: player, wasPlaying: playback.isPlaying) }
         switch (control.kind, touch) {
         case (.playPause, _): playPause()
         case (.next, _): skip(forward: true)
@@ -286,7 +412,7 @@ final class AppModel {
     }
 
     private func send(_ command: MusicCommand) {
-        if isAirPlay { return sendOverAirPlay(command) }
+        if let macApp { return send(command, throughMacOSTo: macApp) }
         // With nothing open, Play opens the app that was used last. The other buttons do nothing.
         let app = MusicApp.allCases.first { $0 == source && $0.isRunning } ?? MusicApp.allCases.first(where: \.isRunning)
         let target: MusicApp
@@ -304,14 +430,14 @@ final class AppModel {
         }
     }
 
-    /// The buttons go back to the device that is playing. The volume is this Mac's own, since the music plays here.
-    private func sendOverAirPlay(_ command: MusicCommand) {
+    /// The buttons go to the app or device that is playing. The volume is this Mac's own, since the music plays here.
+    private func send(_ command: MusicCommand, throughMacOSTo app: String) {
         quietUntil = .now + 0.6
         switch command {
-        case .playPause: airPlay?.send(.toggle)
-        case .next: airPlay?.send(.next)
-        case .previous: airPlay?.send(.previous)
-        case .seek(let position): airPlay?.send(.seek(position))
+        case .playPause: mac?.send(.toggle, to: app)
+        case .next: mac?.send(.next, to: app)
+        case .previous: mac?.send(.previous, to: app)
+        case .seek(let position): mac?.send(.seek(position), to: app)
         case .setVolume(let volume):
             Task {
                 do { try await music.setMacVolume(volume) }
@@ -322,6 +448,24 @@ final class AppModel {
             try? await Task.sleep(for: .seconds(0.7))
             await refresh()
         }
+    }
+
+    // MARK: The real sound
+
+    /// Listens only while it can be seen: music plays, the wallpaper is showing, and its player has something that
+    /// moves with the sound.
+    private func followSound() {
+        guard followsRealSound || sound != nil else { return }
+        let app = macApp ?? source?.rawValue
+        let isSeen = isWallpaperShowing && !areScreensAsleep && NSScreen.screens.contains {
+            state.look(on: $0.displayNumber, forScreenSaver: state.isScreenSaverOn).player.followsSound
+        }
+        guard followsRealSound, isSeen, state.playback.isPlaying, let app, let track else {
+            sound?.follow(nil)
+            return
+        }
+        if sound == nil { sound = SoundFollower { [weak self] in self?.hearing = $0 } }
+        sound?.follow(.init(app: app, name: track, isMusic: MacSong.musicApps.contains(app), playback: state.playback))
     }
 
     // MARK: Icons and widgets
@@ -344,7 +488,7 @@ final class AppModel {
     private func setScreenSaver(isOn: Bool) {
         state.isScreenSaverOn = isOn
         publish()
-        if state.look(forScreenSaver: true).player != look.player { placeControls() }
+        if let own = state.screenSaver, displays.contains(where: { state.look(on: $0.number, forScreenSaver: false).player != own }) { placeControls() }
     }
 
     private func update(_ change: (inout PlaybackState) -> Void) {
@@ -352,6 +496,7 @@ final class AppModel {
         change(&state.playback)
         if state.playback != old { publish() }
         if state.playback.isPlaying != old.isPlaying { tidyDesktop() }
+        if state.playback != old { followSound() }
     }
 
     private func publish() {
@@ -362,10 +507,12 @@ final class AppModel {
     private func placeControls() {
         for window in windows { window.close() }
         windows = []
+        followSound()
         guard isWallpaperShowing else { return }
         for screen in NSScreen.screens {
-            for control in state.look(forScreenSaver: state.isScreenSaverOn).player.controls { // later ones go on top: the jog player's button is inside its wheel
-                let window = ControlWindow(control, on: screen) { [weak self] in self?.handle($0, on: control) }
+            let player = state.look(on: screen.displayNumber, forScreenSaver: state.isScreenSaverOn).player
+            for control in player.controls { // later ones go on top: the jog player's button is inside its wheel
+                let window = ControlWindow(control, on: screen) { [weak self] in self?.handle($0, on: control, of: player) }
                 window.orderFrontRegardless()
                 windows.append(window)
             }

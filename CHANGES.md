@@ -1,5 +1,13 @@
 # Changes
 
+## 0.3
+
+- The players follow and control anything that plays on your Mac: a browser, podcasts, other music apps. Choose Follow in Euphoria's menu to keep it to music apps.
+- Meters, speakers and lights can move with the real sound. Turn on Meters Follow the Real Sound in the menu, and allow it when macOS asks. Euphoria hears only the app that plays, never the microphone, and never saves the sound. It learns each song it hears to the end, on macOS 27 with its drums and bass, and the next time stops listening once it knows where in the song it is, usually within half a minute.
+- The players make their own sounds: keys that clunk, a needle that drops, static between stations. Player Sounds in the menu turns them off.
+- A different player for each part of the day, and for each display.
+- Change the player or the light with Shortcuts and Siri, or let a Focus choose the player.
+
 ## 0.2.1
 
 - Euphoria is under Screen Saver in System Settings too, so it can be the screen saver with any wallpaper.

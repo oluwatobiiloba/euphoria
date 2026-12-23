@@ -49,15 +49,20 @@ public struct SharedState: Codable, Equatable, Sendable {
     /// The player to show as the screen saver, or nil for the one on the desktop.
     public var screenSaver: Player?
     public var isScreenSaverOn = false
+    /// The displays that have a player of their own, by the number macOS gives each while it is connected.
+    public var displays: [Int: Player]?
+    /// Whether the app writes how the music really sounds. See `SharedSound`.
+    public var hasRealSound: Bool?
 
     public init(playback: PlaybackState = .nothing, look: Look = Look()) {
         self.playback = playback
         self.look = look
     }
 
-    /// The screen saver's player has the finish it had when it was last on the desktop.
-    public func look(forScreenSaver: Bool) -> Look {
+    /// Any player has the finish it had when it was last the main one.
+    public func look(on display: Int? = nil, forScreenSaver: Bool) -> Look {
         var look = look
+        if let display, let own = displays?[display] { look.player = own }
         if forScreenSaver, let screenSaver { look.player = screenSaver }
         return look
     }

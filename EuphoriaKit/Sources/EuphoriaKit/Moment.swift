@@ -46,27 +46,19 @@ public struct Moment {
     }
 }
 
-/// How loud each of 16 bands is, from bass to treble. They rise quickly and fall slowly.
+/// The sound as the meters show it. They rise quickly and fall slowly.
 public struct Levels: Equatable, Sendable {
-    public private(set) var bands = [Double](repeating: 0, count: 16)
+    public private(set) var bands = Sound.silence.bands
+    public private(set) var thump = 0.0
 
     public init() {}
 
-    public var isSilent: Bool { bands.allSatisfy { $0 < 0.004 } }
+    public var isSilent: Bool { thump < 0.004 && bands.allSatisfy { $0 < 0.004 } }
 
-    /// One step towards `target`, 30 times a second.
-    public mutating func follow(_ target: [Double]) {
-        for (index, goal) in target.enumerated() { bands[index] += (goal - bands[index]) * (goal > bands[index] ? 0.6 : 0.16) }
-    }
-
-    public static let silence = [Double](repeating: 0, count: 16)
-
-    /// Shelflife's stand-in for real sound: a steady beat with some life in it.
-    public static func simulated(at time: TimeInterval) -> [Double] {
-        let beat = exp(-(time * 1.9).truncatingRemainder(dividingBy: 1) * 3.2)
-        return (0..<16).map { band in
-            let i = Double(band)
-            return min(1, 0.2 + 0.5 * beat * (1 - i / 22) + 0.3 * abs(sin(time * (2.1 + i * 0.77) + i * 1.9) * sin(time * 1.3 + i)))
-        }
+    /// One step towards `sound`, 30 times a second.
+    public mutating func follow(_ sound: Sound) {
+        func step(_ level: inout Double, _ goal: Double) { level += (goal - level) * (goal > level ? 0.6 : 0.16) }
+        for (index, goal) in sound.bands.enumerated() { step(&bands[index], goal) }
+        step(&thump, sound.thump)
     }
 }

@@ -8,7 +8,7 @@ let log = Logger(subsystem: "com.novacaneapp.Euphoria", category: "app")
 
 @main
 struct EuphoriaApp: App {
-    @State private var model = AppModel()
+    @State private var model = AppModel.shared
     private let updates = Updates()
 
     var body: some Scene {
@@ -38,6 +38,13 @@ private struct MenuView: View {
         } else {
             Text(playback.artist.isEmpty ? playback.title : "\(playback.title) – \(playback.artist)")
         }
+        switch model.hearing {
+        case .fine: EmptyView()
+        case .elsewhere: Text("The meters can't hear \(model.sourceName): it isn't playing on this Mac")
+        case .silence:
+            Text("The meters can't hear \(model.sourceName)")
+            Button("Check Privacy & Security…") { SystemSettings.soundRecording.open() }
+        }
         Button(playback.isPlaying ? "Pause" : "Play") { model.playPause() }
         Button("Next Track") { model.skip(forward: true) }
         Button("Previous Track") { model.skip(forward: false) }
@@ -45,6 +52,18 @@ private struct MenuView: View {
         Picker("Player", selection: $model.look.player) {
             ForEach(Player.classics) { Text($0.name) }
             Section("An African Childhood") { ForEach(Player.africanChildhood) { Text($0.name) } }
+        }
+        if model.displays.count > 1 {
+            Menu("Players on Other Displays") {
+                ForEach(model.displays) { display in
+                    PlayerPicker(display.name, none: "Same as Player", selection: $model[playerOn: display])
+                }
+            }
+        }
+        Menu("Players Through the Day") {
+            ForEach(DayPart.allCases) { part in
+                PlayerPicker("\(part.name), from \(Self.hour(part.hour))", none: "Leave As It Is", selection: $model[playerIn: part])
+            }
         }
         Picker("Finish", selection: $model.look.finish) {
             ForEach(Array(model.look.player.finishes.enumerated()), id: \.offset) { Text($1).tag($0) }
@@ -57,12 +76,14 @@ private struct MenuView: View {
             openWindow(id: "background")
             NSApp.activate()
         }
-        Picker("Screen Saver", selection: $model.screenSaver) {
-            Text("Same as Desktop").tag(Player?.none)
-            Section { ForEach(Player.classics) { Text($0.name).tag(Player?.some($0)) } }
-            Section("An African Childhood") { ForEach(Player.africanChildhood) { Text($0.name).tag(Player?.some($0)) } }
-        }
+        PlayerPicker("Screen Saver", none: "Same as Desktop", selection: $model.screenSaver)
         Divider()
+        Picker("Follow", selection: $model.followsAnyApp) {
+            Text("Any App").tag(true)
+            Text("Music Apps and AirPlay").tag(false)
+        }
+        Toggle("Meters Follow the Real Sound", isOn: $model.followsRealSound)
+        Toggle("Player Sounds", isOn: $model.makesSounds)
         Picker("Hide Icons & Widgets", selection: $model.hideItems) { ForEach(HideItems.allCases) { Text($0.name) } }
         Divider()
         Button("Wallpaper Settings…") { SystemSettings.wallpaper.open() }
@@ -77,10 +98,35 @@ private struct MenuView: View {
         Button("Quit Euphoria") { NSApp.terminate(nil) }
     }
 
+    /// "6 PM" or "18", as the person has it.
+    private static func hour(_ hour: Int) -> String {
+        (Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: .now) ?? .now).formatted(.dateTime.hour())
+    }
+
     private func showAbout() {
         let notices = Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "md").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
         let credits = NSAttributedString(string: "A Novacane app\n\n" + notices, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor])
         NSApp.activate()
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+    }
+}
+
+/// Picks a player, or none.
+private struct PlayerPicker: View {
+    let title: String, none: String
+    @Binding var selection: Player?
+
+    init(_ title: String, none: String, selection: Binding<Player?>) {
+        self.title = title
+        self.none = none
+        _selection = selection
+    }
+
+    var body: some View {
+        Picker(title, selection: $selection) {
+            Text(none).tag(Player?.none)
+            Section { ForEach(Player.classics) { Text($0.name).tag(Player?.some($0)) } }
+            Section("An African Childhood") { ForEach(Player.africanChildhood) { Text($0.name).tag(Player?.some($0)) } }
+        }
     }
 }
