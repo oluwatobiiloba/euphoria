@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- The cover no longer stays on the previous song with Apple Music.
+
 ## 0.3
 
 - The players follow and control anything that plays on your Mac: a browser, podcasts, other music apps. Choose Follow in Euphoria's menu to keep it to music apps.
