@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Euphoria by Novacane: a Mac wallpaper you can play</title>
-<meta name="description" content="Eleven classic music players, live on your Mac's desktop and lock screen. They follow Spotify, Apple Music and AirPlay, and their buttons and knobs work.">
+<meta name="description" content="Eleven classic music players, live on your Mac's desktop and lock screen. They follow whatever you play, in Spotify, Apple Music or any other app, and their buttons and knobs work.">
 <meta name="theme-color" content="#232d4b">
 <link rel="canonical" href="https://euphoria.novacaneapp.com/">
 <meta property="og:type" content="website">
@@ -31,9 +31,9 @@
     <p class="name" translate="no">Euphoria <span class="by">by <a href="https://www.novacaneapp.com"><img src="novacane.svg" alt="Novacane" width="177" height="95"></a></span></p>
     <div>
       <h1>A Mac wallpaper you can play.</h1>
-      <p>Eleven classic music players, live on your desktop and lock screen. They follow Spotify, Apple Music and AirPlay, and their buttons and knobs work. So do these.</p>
-      <a class="key" href="https://github.com/oluwatobiiloba/euphoria/releases/download/v0.2.1/Euphoria-0.2.1.dmg">Download for Mac</a>
-      <p class="needs">Version 0.2.1, a beta. Needs macOS&nbsp;26 or later and Apple silicon.</p>
+      <p>Eleven classic music players, live on your desktop and lock screen. They follow Spotify, Apple Music and anything else that plays on your Mac, and their buttons and knobs work. So do these.</p>
+      <a class="key" href="https://github.com/oluwatobiiloba/euphoria/releases/download/v0.3/Euphoria-0.3.dmg">Download for Mac</a>
+      <p class="needs">Version 0.3, a beta. Needs macOS&nbsp;26 or later and Apple silicon.</p>
     </div>
   </div>
 
@@ -57,7 +57,7 @@
   <section class="follows">
     <div class="heading">
       <h2>It follows what you play</h2>
-      <p>Start a song in Spotify or Apple Music, or send one to your Mac over AirPlay. You can pause, skip, seek and change the volume on the player itself.</p>
+      <p>Start a song in Spotify or Apple Music, a video in your browser or a podcast, or send music to your Mac over AirPlay. You can pause, skip, seek and change the volume on the player itself.</p>
     </div>
     <figure class="wide"><div class="scene" data-player="gram" data-finish="0" data-crop="104,-2,520,232"><canvas role="img" aria-label="A record sleeve leaning on a radiogram, next to its turntable"></canvas></div>
       <figcaption>The cover stands on the radiogram and turns on the record’s label.</figcaption></figure>
@@ -66,20 +66,20 @@
     <figure><div class="scene" data-player="torch" data-finish="3" data-crop="410,190,256,206"><canvas role="img" aria-label="The display and tuning dial of a mustard torch radio"></canvas></div>
       <figcaption>The red line on the dial is your place in the song. Drag it to move.</figcaption></figure>
     <figure class="wide"><div class="scene" data-player="hifi" data-finish="0" data-crop="199,227,394,172"><canvas role="img" aria-label="Two needle meters and a volume knob on a hi-fi"></canvas></div>
-      <figcaption>The needles swing while music plays. The big knob is the volume.</figcaption></figure>
+      <figcaption>The needles can move with the real sound, if you allow it. The big knob is the volume.</figcaption></figure>
   </section>
 
   <section class="childhood">
     <div class="scene" id="childhood-scene"><canvas role="img"></canvas></div>
     <div class="say">
       <h2>Four from an African childhood</h2>
-      <p>The flask and the calendar stay where they are. The player in front of them changes.</p>
+      <p>The flask and the calendar stay where they are. The player in front of them changes. Press its keys: like all eleven, it makes its own sounds, and you can turn those off.</p>
       <fieldset class="choices" id="childhood">
         <legend class="unseen">Player</legend>
         <label><input type="radio" name="childhood" value="tele-1" checked><span><b>Parlour TV</b> The cover fills the screen under the lace, and the VCD player counts the minutes.</span></label>
         <label><input type="radio" name="childhood" value="torch-0"><span><b>Torch Radio</b> Its torch is lit while music plays.</span></label>
-        <label><input type="radio" name="childhood" value="trans-0"><span><b>Transistor</b> Stitched leather, with the title written on a paper label.</span></label>
-        <label><input type="radio" name="childhood" value="gram-0"><span><b>Radiogram</b> Its dial is marked Lagos, Dakar, Nairobi, Accra, Cairo and Harare.</span></label>
+        <label><input type="radio" name="childhood" value="trans-0"><span><b>Transistor</b> Stitched leather. Skip a song and it crosses the static between two stations.</span></label>
+        <label><input type="radio" name="childhood" value="gram-0"><span><b>Radiogram</b> Press play and the needle drops. Its dial is marked Lagos, Dakar, Nairobi, Accra, Cairo and Harare.</span></label>
       </fieldset>
     </div>
   </section>
@@ -109,22 +109,39 @@
     </dl>
   </section>
 
+  <section class="displays">
+    <div class="heading">
+      <h2>Give every display its own player</h2>
+      <p>They all follow the same song. Turn the volume knob on the big display, or press play on the small one, and both change.</p>
+    </div>
+    <div class="desk">
+      <div class="monitor"><div class="scene" data-player="hifi" data-finish="2"><canvas role="img" aria-label="A white ash hi-fi, filling a large display"></canvas></div></div>
+      <div class="laptop"><div class="scene" data-player="dial" data-finish="0"><canvas role="img" aria-label="A coral jog player, filling a laptop’s display"></canvas></div></div>
+    </div>
+    <dl>
+      <div><dt>Through the day</dt><dd>Pick players for the morning, afternoon, evening and night, and Euphoria changes them on time.</dd></div>
+      <div><dt>During a Focus</dt><dd>A Focus can bring its own player. The one from before comes back when it ends.</dd></div>
+      <div><dt>Shortcuts and Siri</dt><dd>Change the player or the light from a shortcut, or ask Siri to do it.</dd></div>
+    </dl>
+  </section>
+
   <section class="setup">
     <h2>Set it up</h2>
     <ol>
       <li><h3>Install it</h3><p>Open the download, drag Euphoria into Applications, then open it from there.</p></li>
       <li><h3>Make it your wallpaper</h3><p>In System Settings, open Wallpaper, scroll down to Euphoria and choose it.</p></li>
-      <li><h3>Play some music</h3><p>When macOS asks if Euphoria can control your music app, choose Allow. Pick players and finishes from the radio in the menu bar.</p></li>
+      <li><h3>Play some music</h3><p>Use Apple Music, Spotify or any other app. When macOS asks if Euphoria can control it, choose Allow. Pick players and finishes from the radio in the menu bar.</p></li>
     </ol>
     <div class="before">
       <div>
-        <a class="key" href="https://github.com/oluwatobiiloba/euphoria/releases/download/v0.2.1/Euphoria-0.2.1.dmg">Download for Mac</a>
+        <a class="key" href="https://github.com/oluwatobiiloba/euphoria/releases/download/v0.3/Euphoria-0.3.dmg">Download for Mac</a>
         <p class="needs">80&nbsp;MB. Needs macOS&nbsp;26 or later and Apple silicon.</p>
       </div>
       <div>
         <h3>Before you install</h3>
-        <p>This is a beta. So far it has been tested on one Mac and one virtual Mac.</p>
+        <p>This is a beta. Version 0.3 has been tested on one Mac, with macOS&nbsp;27. The version before it was also tested on macOS&nbsp;26, in a virtual Mac.</p>
         <p>It uses private parts of macOS to put controls on the lock screen, so a macOS update can break it, and it can’t be in the App Store. Euphoria checks for its own updates.</p>
+        <p>The meters move to a made-up beat until you turn on Meters Follow the Real Sound in the menu. macOS then asks if Euphoria may record system audio. It hears only the app that plays your music, never the microphone, and never saves the sound. Of songs it has heard to the end, it keeps an outline on your Mac of how loud they are at each moment. Turning the setting off deletes those.</p>
         <p>The song, the buttons and the light only follow along while Euphoria is open. You can have it open at login.</p>
       </div>
     </div>

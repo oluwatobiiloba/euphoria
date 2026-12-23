@@ -1,6 +1,7 @@
 import { PLAYERS, CONTROLS } from './players.js';
 import { Scene } from './scene.js';
 import { music, moment, isSettled } from './music.js';
+import { soundOut } from './sounds.js';
 import { lightOutside, city } from './sun.js';
 
 const $ = id => document.getElementById(id);
@@ -17,13 +18,16 @@ const actions = {
   louder: () => music.setVolume(music.volume + .1), quieter: () => music.setVolume(music.volume - .1),
 };
 
-function addControl(control, invites) {
+function addControl(control, player, invites) {
   const isSlider = ['seek', 'position', 'volume'].includes(control.kind), element = document.createElement(isSlider ? 'div' : 'button');
   element.className = 'control';
   element.setAttribute('aria-label', control.kind == 'jump' ? `Jump to ${Math.round(control.to * 100)}%` : LABELS[control.kind]);
   if (!isSlider) {
     element.type = 'button';
-    element.addEventListener('click', () => control.kind == 'jump' ? music.seek(control.to) : actions[control.kind]());
+    element.addEventListener('click', () => {
+      soundOut(control, player, music.isPlaying);
+      control.kind == 'jump' ? music.seek(control.to) : actions[control.kind]();
+    });
     if (control.kind == 'play' && invites && !hasPlayed) element.classList.add('invites');
     return element;
   }
@@ -51,7 +55,10 @@ function addControl(control, invites) {
       last = angle(e);
       set(share = clamp(share + turned / (isVolume ? 270 : 1080)));
     };
-    element.onpointerup = element.onpointercancel = () => { element.onpointermove = null; };
+    element.onpointerup = element.onpointercancel = () => {
+      element.onpointermove = element.onpointerup = element.onpointercancel = null;
+      soundOut(control, player, music.isPlaying);
+    };
   });
   return element;
 }
@@ -75,7 +82,7 @@ function addScene(frame, { isPlayable = false, invites = false } = {}) {
   scene.onshow = look => {
     if (holder.dataset.player != look.player) {
       holder.dataset.player = look.player;
-      holder.replaceChildren(...CONTROLS[look.player].map(control => Object.assign(addControl(control, invites), { control })));
+      holder.replaceChildren(...CONTROLS[look.player].map(control => Object.assign(addControl(control, look.player, invites), { control })));
     }
     if (!frame.dataset.player) scene.canvas.setAttribute('aria-label', `${PLAYERS[look.player].finishes[look.finish][0]} ${PLAYERS[look.player].name}, in its room`);
     layOut(holder, scene);

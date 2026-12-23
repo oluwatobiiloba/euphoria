@@ -25,6 +25,13 @@ function start() {
   room.connect(low).connect(high).connect(new DynamicsCompressorNode(audio, { threshold: -16, ratio: 3 })).connect(new GainNode(audio, { gain: .7 })).connect(audio.destination);
 }
 
+/** The browser lets a page make sound once it is clicked. */
+export function speaker() {
+  start();
+  audio.resume();
+  return audio;
+}
+
 // Instruments. Each plays one note into `out` at a time and is gone when it has died away.
 
 function envelope(out, at, peak, attack, length) {
@@ -132,8 +139,7 @@ export const music = {
   rest: 14, // the first song waits a little way in, so the displays have something to show
 
   play() {
-    start();
-    audio.resume();
+    speaker();
     this.isPlaying = true;
     this.from(this.rest);
     this.changed();
