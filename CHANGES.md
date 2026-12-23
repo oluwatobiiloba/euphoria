@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4
 
 - Players sit properly in your own pictures. A player now brings its own table and puts your picture behind it, so any picture works. It can also stand on a table in the picture: Euphoria looks for one and tells you if there is none, and you can drag and size the picture until it fits.
 
