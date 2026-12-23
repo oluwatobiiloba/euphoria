@@ -26,6 +26,8 @@
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Euphoria shows what is playing, and the player's buttons control it.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>The players' meters and speakers move with the sound of the app that plays your music. Euphoria never saves the sound.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Novacane</string>
 	<key>SUFeedURL</key>

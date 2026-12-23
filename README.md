@@ -1,23 +1,38 @@
 # Euphoria
 
 Classic music players as a live Mac wallpaper, on the desktop, on the lock screen and as the screen saver. They
-follow Spotify, Apple Music and music sent to the Mac over AirPlay, and their buttons and knobs work.
+follow Spotify, Apple Music, music sent to the Mac over AirPlay and anything else that plays, such as a browser,
+and their buttons and knobs work.
 
-Needs macOS 26 or later. It has been tested on macOS 27 and, in a virtual Mac, on macOS 26. Euphoria uses private
-macOS interfaces for the wallpaper and for controls on the lock screen, so a macOS update can break it, and it
-can't go in the Mac App Store.
+Needs macOS 26 or later. Version 0.3 has been tested on macOS 27; the version before it was also tested on
+macOS 26, in a virtual Mac. Euphoria uses private macOS interfaces for the wallpaper and for controls on the lock
+screen, so a macOS update can break it, and it can't go in the Mac App Store.
 
 ## Download
 
 This is a beta, tested on one Mac and one virtual Mac so far. It needs an Apple silicon Mac.
 
-1. **[Download Euphoria](https://github.com/oluwatobiiloba/euphoria/releases/download/v0.2.1/Euphoria-0.2.1.dmg)** and open the file.
+1. **[Download Euphoria](https://github.com/oluwatobiiloba/euphoria/releases/download/v0.3/Euphoria-0.3.dmg)** and open the file.
 2. Drag Euphoria into Applications, then open it from there.
 3. Follow the welcome window: choose **Euphoria** in System Settings > Wallpaper, and allow it to control your
    music app. After that, Euphoria is in the menu bar, and
    **Check for Updates…** in its menu finds new versions.
 
 All versions are under [Releases](https://github.com/oluwatobiiloba/euphoria/releases). Something wrong? Please [open an issue](https://github.com/oluwatobiiloba/euphoria/issues) with your macOS version.
+
+## What it hears
+
+The meters move to a made-up beat, unless you turn on **Meters Follow the Real Sound**. macOS then asks whether
+Euphoria may record system audio. It hears only the app that plays your music, only while a player with meters is
+showing, and never the microphone. Apple's own apps hand their sound to a part of macOS when it goes to AirPlay
+speakers, so for them it hears that part too. The sound stays in memory until the song ends, and is never saved or
+sent anywhere.
+
+Of a song from Spotify, Apple Music or AirPlay that it heard to the end, it keeps an outline: how loud each of 16
+bands was, and on macOS 27 where the drums and the bass were, which Apple's MusicUnderstanding finds on your Mac.
+When the song comes back, it listens until it has found its place, usually within half a minute, and then stops.
+The outlines are in `~/Library/Application Support/Euphoria/Heard`, under names that don't show the song. Turning
+the switch off deletes them.
 
 ## Build
 
@@ -36,8 +51,10 @@ desktop goes dark for a few seconds the next time Euphoria opens, while it gets 
   extensions afresh each time the app opens, which stops a wallpaper that is showing.
 - `App/` is the menu bar app. It reads the music apps, writes the state file, and puts an invisible window
   over each control, because a wallpaper can't be clicked.
-- `AirPlay/` is a small library that follows music another device plays on this Mac. macOS only tells its own
-  programs about that music, so the app has one of them, perl, load it.
+- `App/SoundFollower.swift` listens for the meters. The app writes the levels to a small file that the wallpaper has
+  in memory too, 40 times a second.
+- `NowPlaying/` is a small library that follows whatever plays on this Mac, or over AirPlay. macOS only tells its
+  own programs about that, so the app has one of them, perl, load it.
 - `Tools/release.sh` makes a signed and notarized disk image, and `appcast.xml`, which installed copies read to
   find updates.
 - `Tools/render/` makes the pictures in 3D, with a path tracer in headless Chrome.

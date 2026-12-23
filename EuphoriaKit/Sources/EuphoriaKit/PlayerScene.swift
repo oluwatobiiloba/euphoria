@@ -135,7 +135,7 @@ extension PlayerScene {
         followsSound = true
         add(light)
         updates.append { moment in
-            let level = Float(moment.levels.bands[1])
+            let level = Float(moment.levels.thump)
             light.opacity = level < 0.004 ? 0 : 0.3 + 0.7 * level // 0 once the sound has died away
         }
     }
@@ -159,7 +159,7 @@ extension PlayerScene {
         let light = layer(rect, 0, nil, draw)
         followsSound = true
         add(light)
-        updates.append { light.opacity = strength * Float($0.levels.bands[1]) }
+        updates.append { light.opacity = strength * Float($0.levels.thump) }
     }
 
     /// The hand of a round dial, which goes three quarters of the way round over the length of the track.
@@ -201,7 +201,7 @@ extension PlayerScene {
     func cone(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, depth: CGFloat) {
         let cone = roundPiece(x, y, radius * 0.79, depth)
         followsSound = true
-        updates.append { cone.setAffineTransform(CGAffineTransform(scaleX: 1 + 0.022 * $0.levels.bands[1], y: 1 + 0.022 * $0.levels.bands[1])) }
+        updates.append { cone.setAffineTransform(CGAffineTransform(scaleX: 1 + 0.022 * $0.levels.thump, y: 1 + 0.022 * $0.levels.thump)) }
     }
 
     /// A progress bar that fills from the left.

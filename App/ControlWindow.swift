@@ -9,6 +9,13 @@ enum Touch {
     /// A knob turned by some degrees, clockwise if positive.
     case turn(Double)
     case letGo
+
+    var isDone: Bool { if case .turn = self { false } else { true } }
+}
+
+extension NSScreen {
+    /// The number macOS gives the display while it is connected.
+    var displayNumber: Int? { (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.intValue }
 }
 
 /// An invisible window over one control in the picture. A wallpaper can't be clicked, so this takes the click.

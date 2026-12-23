@@ -79,6 +79,56 @@ import Testing
     }
 }
 
+@Suite struct MacSongTests {
+    private func song(_ app: String, playing: Bool = false) -> MacSong {
+        MacSong(app: app, name: "", title: "A title", artist: "", album: "", isPlaying: playing, duration: 60, position: 1)
+    }
+
+    @Test func showsWhatIsPlaying() {
+        let tab = "com.google.Chrome", airPlay = MacSong.airPlay, podcast = "com.apple.podcasts"
+        func best(_ songs: [MacSong], last: String? = nil, shown: String? = airPlay, anyApp: Bool = true, except: Set<String> = []) -> String? {
+            MacSong.best(of: songs, last: last, shown: shown, anyApp: anyApp, except: except)?.app
+        }
+        // macOS may go on showing music that was paused, while something else plays.
+        #expect(best([song(airPlay), song(tab, playing: true)]) == tab)
+        #expect(best([song(airPlay), song(tab, playing: true)], anyApp: false) == airPlay)
+        #expect(best([song(tab, playing: true), song(podcast, playing: true)], last: podcast) == podcast)
+        #expect(best([song(tab, playing: true), song(podcast, playing: true)], shown: podcast) == podcast)
+        // With nothing playing, what was followed stays, but a forgotten browser tab doesn't turn up.
+        #expect(best([song(airPlay), song(tab)], last: tab) == tab)
+        #expect(best([song(tab)], shown: tab) == nil)
+        #expect(best([song(airPlay)]) == airPlay)
+        #expect(best([song("com.spotify.client", playing: true)], except: ["com.spotify.client"]) == nil)
+    }
+}
+
+@Suite struct DayPartTests {
+    @Test func changesAtItsHours() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Africa/Lagos"))
+        func time(_ day: Int, _ hour: Int, _ minute: Int = 0) throws -> Date { try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))) }
+        for (hour, part, began) in [(6, DayPart.morning, 6), (11, .morning, 6), (12, .afternoon, 12), (18, .evening, 18), (23, .night, 22)] {
+            #expect(DayPart.current(at: try time(22, hour, 59), in: calendar) == (part, try time(22, began)))
+        }
+        // The night belongs to the evening before, so it doesn't begin again at midnight.
+        #expect(DayPart.current(at: try time(23, 0), in: calendar) == (.night, try time(22, 22)))
+        #expect(DayPart.current(at: try time(23, 5, 59), in: calendar) == (.night, try time(22, 22)))
+    }
+}
+
+@Suite struct DisplayTests {
+    @Test func aDisplayMayHaveItsOwnPlayer() throws {
+        var state = SharedState(look: Look(player: .hearth, finish: 2))
+        #expect(state.look(on: 2, forScreenSaver: false) == state.look)
+        state.displays = [2: .gram]
+        #expect(state.look(on: 2, forScreenSaver: false).player == .gram)
+        #expect(state.look(on: 1, forScreenSaver: false) == state.look && state.look(forScreenSaver: false) == state.look)
+        state.screenSaver = .tape // is the same everywhere
+        #expect(state.look(on: 2, forScreenSaver: true).player == .tape && state.look(on: 1, forScreenSaver: true).player == .tape)
+        #expect(try JSONDecoder().decode(SharedState.self, from: JSONEncoder().encode(state)) == state)
+    }
+}
+
 @Suite struct WallpaperPresenceTests {
     private func choices(_ record: [String: String]) throws -> Data {
         let full = record.mapValues { ["Content": ["Choices": [["Provider": $0, "Files": []] as [String: Any]]]] }
@@ -193,12 +243,120 @@ import Testing
     @Test func levelsStayInRangeAndDieAway() {
         var levels = Levels()
         for tick in 0..<300 {
-            levels.follow(Levels.simulated(at: Double(tick) / 30))
+            levels.follow(.simulated(at: Double(tick) / 30))
             #expect(levels.bands.allSatisfy { (0...1).contains($0) })
         }
         #expect(!levels.isSilent)
-        for _ in 0..<60 { levels.follow(Levels.silence) }
+        for _ in 0..<60 { levels.follow(.silence) }
         #expect(levels.isSilent)
+    }
+}
+
+@Suite struct SoundTests {
+    static let rate = 48000.0
+
+    /// Music of a kind: a drum twice a second, and notes that never repeat in the same order.
+    static func music(from start: Double, seconds: Double, volume: Float = 0.5) -> [Float] {
+        (0..<Int(seconds * rate)).map { sample in
+            let time = start + Double(sample) / rate, beat = (time * 2).truncatingRemainder(dividingBy: 1) / 2
+            let step = Int(time * 4), note = 220 * pow(2, Double((step * step * 7 + step * 3) % 29) / 12)
+            let hiss = Double((sample &* 1103515245 &+ 12345) >> 8 & 0xffff) / 32768 - 1
+            let drum = sin(2 * .pi * 55 * beat) * exp(-beat * 14), other = sin(2 * .pi * note * time) * 0.3
+            return volume * Float(drum + other + (step % 5 == 2 ? hiss * 0.1 : 0))
+        }
+    }
+
+    static func hear(_ samples: [Float], rate: Double = rate) -> [Sound] {
+        let meter = SoundMeter(sampleRate: rate)
+        return stride(from: 0, to: samples.count, by: 512).flatMap { start in
+            samples[start..<min(samples.count, start + 512)].withUnsafeBufferPointer { meter.hear($0) }
+        }
+    }
+
+    static func remember(from start: Double, seconds: Double, volume: Float = 0.5, position: Double? = nil) -> HeardSong {
+        var heard = HeardSong(start: position ?? start)
+        for (index, sound) in hear(music(from: start, seconds: seconds, volume: volume)).enumerated() where index % 2 == 0 { heard.append(sound) }
+        return heard
+    }
+
+    @Test func silenceShowsNothing() {
+        #expect(Self.hear([Float](repeating: 0, count: 48000)).allSatisfy { $0 == .silence })
+        #expect(Self.hear([Float](repeating: 0, count: 48000)).count == SoundMeter.rate)
+    }
+
+    @Test(arguments: [44100.0, 48000]) func keepsTime(rate: Double) {
+        #expect(Self.hear([Float](repeating: 0, count: Int(rate) * 30), rate: rate).count == 30 * SoundMeter.rate)
+    }
+
+    @Test(arguments: [44100.0, 48000, 96000]) func eachToneHasItsOwnBand(rate: Double) {
+        var last = -1
+        for tone in [60.0, 200, 700, 2500, 9000] {
+            let sounds = Self.hear((0..<Int(rate)).map { 0.3 * Float(sin(2 * .pi * tone * Double($0) / rate)) }, rate: rate)
+            let bands = sounds.last!.bands, top = bands.indices.max { bands[$0] < bands[$1] }!
+            #expect(top > last && bands[top] > 0.9 && bands.filter { $0 > 0.5 }.count <= 3)
+            last = top
+        }
+    }
+
+    @Test func followsTheDrumAndNotTheVolume() {
+        let loud = Self.hear(Self.music(from: 0, seconds: 10)), quiet = Self.hear(Self.music(from: 0, seconds: 10, volume: 0.05))
+        let half = SoundMeter.rate / 2 // from drum to drum
+        for sounds in [loud, quiet] {
+            let beats = (10..<18).map { beat in sounds[(beat * half)..<((beat + 1) * half)].map(\.thump) }
+            for beat in beats { #expect(beat.max()! > 0.8 && beat.min()! < 0.45, "\(beat.max()!) \(beat.min()!)") }
+        }
+        for (a, b) in zip(loud, quiet).dropFirst(half) { #expect(abs(a.thump - b.thump) < 0.12) }
+    }
+
+    @Test func findsItsPlaceInASongItKnows() {
+        let song = Self.remember(from: 0, seconds: 90)
+        // The music app says it is somewhere else, and the volume is lower.
+        for (from, says) in [(31.4, 32.9), (50.05, 47.2), (3.3, 3.3)] {
+            let place = song.place(of: Self.remember(from: from, seconds: 8, volume: 0.1, position: says))
+            #expect(place.map { abs(Double($0) / 20 - (from + 8)) < 0.15 } == true, "\(place ?? -1) for \(from + 8)")
+        }
+        #expect(song.place(of: Self.remember(from: 300, seconds: 8, position: 40)) == nil) // another version of the song
+        #expect(song.place(of: Self.remember(from: 40, seconds: 4)) == nil) // too short to tell
+        #expect(song.place(of: Self.remember(from: 40, seconds: 8, volume: 0)) == nil)
+    }
+
+    @Test func remembersASong() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var song = Self.remember(from: 0, seconds: 20)
+        #expect(song.count == 400 && song.end == 20)
+        song.trim(to: 18)
+        #expect(song.count == 360)
+        song.setParts(drums: (0..<360).map { $0 % 10 == 0 ? 1 : 0 }, bass: [Float](repeating: 0, count: 360))
+        #expect(song.sound(at: 20)?.thump == 1 && song.sound(at: 25)?.thump == 0)
+        #expect(song.sound(at: -1) == nil && song.sound(at: 359) == nil)
+        #expect(HeardSong.read("A song", from: folder) == nil)
+        try song.save(as: "A song", to: folder)
+        #expect(HeardSong.read("A song", from: folder) == song && HeardSong.read("Another", from: folder) == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).allSatisfy { !$0.contains("song") })
+        HeardSong.forget("A song", in: folder)
+        #expect(HeardSong.read("A song", from: folder) == nil)
+    }
+
+    @Test func sharesTheSound() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(SharedSound(file) == nil)
+        try Data().write(to: file)
+        #expect(SharedSound(file) == nil) // too short to read
+        let writer = try #require(SharedSound(file, writes: true)), reader = try #require(SharedSound(file))
+        #expect(reader.read() == nil)
+        let sound = Sound.simulated(at: 3)
+        writer.write(sound)
+        #expect(reader.read() == sound)
+        #expect(reader.read(at: .now + 1) == nil) // the app has gone
+    }
+
+    @Test func onlyListensForPlayersThatMove() throws {
+        for player in Player.allCases {
+            let scene = try #require(PlayerScene(look: Look(player: player, finish: 0), size: CGSize(width: 800, height: 500), scale: 1))
+            #expect(scene.followsSound == player.followsSound, "\(player)")
+        }
     }
 }
 
@@ -247,7 +405,7 @@ import Testing
             let size = CGSize(width: 1800, height: 1182)
             let scene = try #require(PlayerScene(look: Look(player: player, finish: 1, light: light, background: background), size: size, scale: 1, folder: folder))
             var levels = Levels(), track = Self.track
-            for _ in 0..<40 { levels.follow(Levels.simulated(at: 26)) }
+            for _ in 0..<40 { levels.follow(.simulated(at: 26)) }
             track.isPlaying = light == .day
             scene.show(Moment(track, levels: levels, artwork: Artwork.image(for: track), at: track.measuredAt))
             let still = try #require(scene.snapshot())

@@ -1,4 +1,5 @@
 import AppKit
+import EuphoriaKit
 
 /// The music apps Euphoria can follow.
 enum MusicApp: String, CaseIterable, Sendable {
@@ -12,11 +13,20 @@ enum MusicApp: String, CaseIterable, Sendable {
 }
 
 enum MusicSource: Equatable, Sendable {
+    /// One that is asked directly, which tells more, such as its volume.
     case app(MusicApp)
-    /// Another device, playing on this Mac.
-    case airPlay
+    /// One that macOS tells about, by its bundle identifier.
+    case mac(app: String, name: String)
 
-    var name: String { if case .app(let app) = self { app.name } else { "AirPlay" } }
+    var macApp: String? { if case .mac(let app, _) = self { app } else { nil } }
+
+    var name: String {
+        switch self {
+        case .app(let app): app.name
+        case .mac(MacSong.airPlay, _): "AirPlay"
+        case .mac(let app, let name): name.isEmpty ? app : name
+        }
+    }
 }
 
 struct NowPlaying: Sendable {

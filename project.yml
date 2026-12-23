@@ -18,8 +18,8 @@ packages:
 settings:
   base:
     MACOSX_DEPLOYMENT_TARGET: "26.0"
-    MARKETING_VERSION: "0.2.1"
-    CURRENT_PROJECT_VERSION: "5"
+    MARKETING_VERSION: "0.3"
+    CURRENT_PROJECT_VERSION: "7"
     # Signs to run on this Mac. Tools/build.sh uses a certificate instead if it is given one.
     CODE_SIGN_STYLE: Automatic
     CODE_SIGN_IDENTITY: "-"
@@ -44,7 +44,7 @@ targets:
     dependencies:
       - package: EuphoriaKit
       - package: Sparkle
-      - target: EuphoriaAirPlay
+      - target: EuphoriaNowPlaying
         link: false
         embed: true
         codeSign: true
@@ -79,6 +79,8 @@ targets:
         LSUIElement: true
         NSHumanReadableCopyright: "© 2026 Novacane"
         NSAppleEventsUsageDescription: "Euphoria shows what is playing, and the player's buttons control it."
+        # Only for "Meters Follow the Real Sound". There is no text for the microphone, so macOS never gives it.
+        NSAudioCaptureUsageDescription: "The players' meters and speakers move with the sound of the app that plays your music. Euphoria never saves the sound."
         # Updates. Tools/appcast.sh writes the feed. The private half of the key is in the maintainer's keychain.
         SUFeedURL: https://raw.githubusercontent.com/oluwatobiiloba/euphoria/main/appcast.xml
         SUPublicEDKey: 8OpmCCyGVfndZCIHHElJ1+xMPcoV7TBG3DYRl4WmMTE=
@@ -87,6 +89,7 @@ targets:
       path: App/Euphoria.entitlements
       properties:
         com.apple.security.automation.apple-events: true
+        com.apple.security.device.audio-input: true
     settings:
       base:
         SWIFT_VERSION: "6.0"
@@ -95,14 +98,14 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.novacaneapp.Euphoria
         ENABLE_APP_SANDBOX: NO
 
-  # Loaded by perl, not by Euphoria. See App/AirPlay.swift.
-  EuphoriaAirPlay:
+  # Loaded by perl, not by Euphoria. See App/MacNowPlaying.swift.
+  EuphoriaNowPlaying:
     type: library.dynamic
     platform: macOS
-    sources: [AirPlay]
+    sources: [NowPlaying]
     settings:
       base:
-        PRODUCT_NAME: EuphoriaAirPlay
+        PRODUCT_NAME: EuphoriaNowPlaying
         EXECUTABLE_PREFIX: ""
         # macOS's own programs are arm64e, and can only load the same.
         ARCHS: [arm64, arm64e]

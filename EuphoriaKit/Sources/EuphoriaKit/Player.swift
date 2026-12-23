@@ -26,6 +26,14 @@ public enum Player: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 
+    /// Whether it has meters, speakers or lights that move with the sound.
+    public var followsSound: Bool {
+        switch self {
+        case .boom, .hifi, .hearth, .torch, .tele, .gram: true
+        case .phone, .dial, .tape, .radio, .trans: false
+        }
+    }
+
     public var finishes: [String] {
         switch self {
         case .phone: ["Pearl", "Plum", "Lagoon", "Graphite"]

@@ -38,7 +38,7 @@ struct WelcomeWindow: View {
                     } else if model.isFollowingMusic {
                         Text("Now playing: \(model.state.playback.title)")
                     } else {
-                        Text("Play a song in Apple Music or Spotify. When macOS asks if Euphoria can control the app, choose Allow.")
+                        Text("Play a song in Apple Music, Spotify or any other app. When macOS asks if Euphoria can control the app, choose Allow.")
                     }
                 } action: {
                     if model.blockedApp != nil { Button("Privacy & Security…") { SystemSettings.automation.open() } }
@@ -106,6 +106,7 @@ extension Color {
 enum SystemSettings: String {
     case wallpaper = "com.apple.Wallpaper-Settings.extension"
     case automation = "com.apple.preference.security?Privacy_Automation"
+    case soundRecording = "com.apple.preference.security?Privacy_AudioCapture"
 
     func open() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:\(rawValue)")!) }
 }
