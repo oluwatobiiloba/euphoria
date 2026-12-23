@@ -3,18 +3,20 @@
   <channel>
     <title>Euphoria</title>
     <item>
-      <title>Euphoria 0.3.1</title>
-      <pubDate>Wed, 23 Dec 2026 14:09:43 +0000</pubDate>
-      <sparkle:version>8</sparkle:version>
-      <sparkle:shortVersionString>0.3.1</sparkle:shortVersionString>
+      <title>Euphoria 0.4.1</title>
+      <pubDate>Wed, 23 Dec 2026 17:47:53 +0000</pubDate>
+      <sparkle:version>11</sparkle:version>
+      <sparkle:shortVersionString>0.4.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
       <description><![CDATA[
         <ul>
-          <li>The cover no longer stays on the previous song with Apple Music.</li>
+          <li>Choose your first player, and its finish, when you open Euphoria for the first time.</li>
+          <li>Players sit properly in your own pictures. A player now brings its own table and puts your picture behind it, so any picture works.</li>
+          <li>Experimental: players can stand on the furniture in your picture. Euphoria finds a table or a cabinet, works out how large each player has to be, and minds what stands there already. If it isn't sure, it asks you to click a place, and you can always choose another, drag the player and size it. All of this happens on your Mac. On macOS 26 the player stands right where you click.</li>
         </ul>
         <p>Your desktop goes dark for a few seconds while the new wallpaper loads.</p>
       ]]></description>
-      <enclosure url="https://github.com/oluwatobiiloba/euphoria/releases/download/v0.3.1/Euphoria-0.3.1.dmg" type="application/octet-stream" sparkle:edSignature="OUL+BButcISNaLwjzsqY6ld1yxJXAWV6SFhSp69Uqet0ESWj408voLTJRiPh8b8QoaKMPLLXx/Q6OFYUTvVWCA==" length="79691407" />
+      <enclosure url="https://github.com/oluwatobiiloba/euphoria/releases/download/v0.4.1/Euphoria-0.4.1.dmg" type="application/octet-stream" sparkle:edSignature="wUEtRWfCIdBJpnDY6aFV+hCLgU9YpdPVPGXdEv6AfsU8ZSntGTRgcq71ukcHJOfSVXgxznH3wrFwvoGkKfbeCQ==" length="112158192" />
     </item>
   </channel>
 </rss>
