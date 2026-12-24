@@ -18,8 +18,8 @@ packages:
 settings:
   base:
     MACOSX_DEPLOYMENT_TARGET: "26.0"
-    MARKETING_VERSION: "0.4.1"
-    CURRENT_PROJECT_VERSION: "11"
+    MARKETING_VERSION: "0.4.2"
+    CURRENT_PROJECT_VERSION: "13"
     # Signs to run on this Mac. Tools/build.sh uses a certificate instead if it is given one.
     CODE_SIGN_STYLE: Automatic
     CODE_SIGN_IDENTITY: "-"
@@ -61,6 +61,8 @@ targets:
       # The app and its wallpaper use the same pictures, so the app borrows the wallpaper's instead of holding a copy.
       - name: Share the pictures
         basedOnDependencyAnalysis: false
+        # Without this, Xcode may still be copying the pictures when the script removes them.
+        inputFiles: ["$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/EuphoriaKit_EuphoriaKit.bundle"]
         script: |
           set -e
           kit=EuphoriaKit_EuphoriaKit.bundle/Contents/Resources/Players

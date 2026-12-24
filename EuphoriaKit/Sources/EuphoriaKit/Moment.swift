@@ -55,9 +55,11 @@ public struct Levels: Equatable, Sendable {
 
     public var isSilent: Bool { thump < 0.004 && bands.allSatisfy { $0 < 0.004 } }
 
-    /// One step towards `sound`, 30 times a second.
-    public mutating func follow(_ sound: Sound) {
-        func step(_ level: inout Double, _ goal: Double) { level += (goal - level) * (goal > level ? 0.6 : 0.16) }
+    /// Moves towards `sound`, by as much as belongs to the time since the last frame. However often the meters are
+    /// drawn, they rise and fall at the same speed.
+    public mutating func follow(_ sound: Sound, after time: TimeInterval = 1.0 / 30) {
+        let frames = 30 * min(1, max(0, time)), rise = 1 - pow(0.4, frames), fall = 1 - pow(0.84, frames)
+        func step(_ level: inout Double, _ goal: Double) { level += (goal - level) * (goal > level ? rise : fall) }
         for (index, goal) in sound.bands.enumerated() { step(&bands[index], goal) }
         step(&thump, sound.thump)
     }

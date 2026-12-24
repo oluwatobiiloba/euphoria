@@ -15,8 +15,11 @@ import VideoToolbox
 public final class PlayerScene: @unchecked Sendable {
     public let root = CALayer()
     public private(set) var look: Look
-    /// Whether it needs a new `Moment` for every frame while music plays, or only every `Moment.stepDuration`.
+    /// Whether it has something that moves with the sound.
     public private(set) var followsSound = false
+    /// Whether it has a record or reels that turn while music plays. Without these or anything that follows the sound,
+    /// it only needs a new `Moment` every `Moment.stepDuration`.
+    public private(set) var turns = false
     /// Whether something in it moves even without music.
     public private(set) var neverRests = false
     /// As a screen saver it doesn't stand still when the music does. Takes effect with the next `show`.
@@ -236,7 +239,7 @@ extension PlayerScene {
         turnWithMusic(disc)
     }
 
-    /// A round piece of the photograph that turns while music plays. The window server runs the animation.
+    /// A round piece of the photograph that turns while music plays.
     func reel(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, depth: CGFloat) {
         turnWithMusic(roundPiece(x, y, radius, depth))
     }
@@ -434,28 +437,18 @@ extension PlayerScene {
         return hex(UInt32(pixel[2]) << 16 | UInt32(pixel[1]) << 8 | UInt32(pixel[0]))
     }
 
+    /// Turns once in 2.4 seconds while music plays, from wherever it stopped. This moves with everything else and isn't
+    /// an animation, because the window server would run that at the display's full rate, up to 120 times a second,
+    /// which costs several times as much power as all the meters.
     private func turnWithMusic(_ layer: CALayer) {
-        let turn = CABasicAnimation(keyPath: "transform.rotation.z")
-        turn.fromValue = 0
-        turn.toValue = 2 * Double.pi
-        turn.duration = 2.4
-        turn.repeatCount = .infinity
-        turn.isRemovedOnCompletion = false
-        layer.speed = 0
-        layer.add(turn, forKey: "turn")
+        turns = true
+        var turned = 0.0, last: TimeInterval?
         updates.append { moment in
-            guard moment.playback.isPlaying != (layer.speed != 0) else { return }
-            let now = layer.convertTime(CACurrentMediaTime(), from: nil)
-            if moment.playback.isPlaying { // carry on from the angle it stopped at
-                let stopped = layer.timeOffset
-                layer.speed = 1
-                layer.timeOffset = 0
-                layer.beginTime = 0
-                layer.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - stopped
-            } else {
-                layer.speed = 0
-                layer.timeOffset = now
+            if moment.playback.isPlaying, let last {
+                turned = (turned + (moment.time - last) / 2.4).truncatingRemainder(dividingBy: 1)
+                layer.setAffineTransform(CGAffineTransform(rotationAngle: turned * 2 * .pi))
             }
+            last = moment.playback.isPlaying ? moment.time : nil
         }
     }
 }

@@ -449,6 +449,20 @@ import Testing
         for _ in 0..<60 { levels.follow(.silence) }
         #expect(levels.isSilent)
     }
+
+    /// They are drawn less often to save power, which shouldn't make them slow.
+    @Test func levelsMoveAtTheSameSpeedHoweverOftenTheyAreDrawn() {
+        func levels(perSecond rate: Int) -> (risen: Double, fallen: Double) {
+            var levels = Levels()
+            for _ in 0..<(rate / 10) { levels.follow(Sound(bands: Array(repeating: 1, count: Sound.bandCount), thump: 1), after: 1 / Double(rate)) }
+            let risen = levels.thump
+            for _ in 0..<(rate / 10 * 3) { levels.follow(.silence, after: 1 / Double(rate)) }
+            return (risen, levels.thump)
+        }
+        let often = levels(perSecond: 30), seldom = levels(perSecond: 20)
+        #expect(abs(often.risen - seldom.risen) < 1e-9 && abs(often.fallen - seldom.fallen) < 1e-9)
+        #expect(often.risen > 0.9 && often.fallen < 0.3)
+    }
 }
 
 @Suite struct SoundTests {
@@ -612,6 +626,57 @@ import Testing
             if let folder = ProcessInfo.processInfo.environment["SNAPSHOTS"] {
                 let data = NSBitmapImageRep(ciImage: CIImage(ioSurface: still)).representation(using: .png, properties: [:])!
                 try data.write(to: URL(filePath: folder).appending(path: "\(player.rawValue)-\(light.rawValue).png"))
+            }
+        }
+    }
+
+    private func layers(of layer: CALayer) -> [CALayer] { [layer] + (layer.sublayers ?? []).flatMap(layers) }
+
+    /// The window server runs animations at the display's full rate, which costs more power than everything else here
+    /// together. Only short fades may be animations.
+    @Test(arguments: Player.allCases) func nothingAnimatesForLong(player: Player) throws {
+        let scene = try #require(PlayerScene(look: Look(player: player, finish: 0), size: CGSize(width: 900, height: 591), scale: 1))
+        var track = Self.track
+        track.isPlaying = true
+        for second in 0..<2 { scene.show(Moment(track, levels: Levels(), artwork: Artwork.image(for: track), at: track.measuredAt + Double(second))) }
+        for layer in layers(of: scene.root) {
+            for animation in (layer.animationKeys() ?? []).compactMap(layer.animation) { #expect(animation.duration < 5 && animation.repeatCount == 0) }
+        }
+        #expect(scene.turns == [.tape, .boom, .hifi, .gram].contains(player))
+    }
+
+    /// The reels turn while music plays, and carry on from where they stopped.
+    @Test func reelsTurnOnlyWithMusic() throws {
+        let scene = try #require(PlayerScene(look: Look(player: .tape, finish: 0), size: CGSize(width: 900, height: 591), scale: 1)), start = Self.track.measuredAt
+        func show(isPlaying: Bool, at time: Double) -> [CATransform3D] {
+            var track = Self.track
+            track.isPlaying = isPlaying
+            scene.show(Moment(track, levels: Levels(), artwork: Artwork.image(for: track), at: start + time))
+            return layers(of: scene.root).filter { $0.cornerRadius > 0 }.map(\.transform)
+        }
+        func isSame(_ a: [CATransform3D], _ b: [CATransform3D]) -> Bool { a.count == b.count && zip(a, b).allSatisfy(CATransform3DEqualToTransform) }
+        let first = show(isPlaying: true, at: 0), quarter = show(isPlaying: true, at: 0.6)
+        #expect(first.count == 2 && !isSame(first, quarter))
+        #expect(quarter.allSatisfy { abs(atan2($0.m12, $0.m11) - .pi / 2) < 1e-6 })
+        #expect(isSame(quarter, show(isPlaying: false, at: 1)) && isSame(quarter, show(isPlaying: false, at: 50)))
+        #expect(isSame(quarter, show(isPlaying: true, at: 90)) && !isSame(quarter, show(isPlaying: true, at: 90.6)))
+    }
+
+    /// The app watches this part of the screen to know whether anyone can see the player.
+    @Test(arguments: Player.allCases) func everythingThatMovesIsWhereTheAppWatches(player: Player) throws {
+        let size = CGSize(width: 1800, height: 1169), scene = try #require(PlayerScene(look: Look(player: player, finish: 0), size: size, scale: 1))
+        var track = Self.track, levels = Levels(), before: [ObjectIdentifier: [AnyHashable]] = [:]
+        track.isPlaying = true
+        let watched = PictureSpace.onScreen(PictureSpace.player, screen: size).insetBy(dx: -4, dy: -4)
+        for tick in 0..<30 {
+            levels.follow(.simulated(at: Double(tick) / 5), after: 0.2)
+            scene.show(Moment(track, levels: levels, artwork: Artwork.image(for: track), at: track.measuredAt + Double(tick) / 5))
+            for layer in layers(of: scene.root) {
+                let m = layer.transform, now: [AnyHashable] = [layer.contents.map { ObjectIdentifier($0 as AnyObject) }, layer.position.x, layer.position.y, layer.bounds.width, layer.bounds.height, layer.opacity, m.m11, m.m12, m.m41]
+                defer { before[ObjectIdentifier(layer)] = now }
+                guard let old = before[ObjectIdentifier(layer)], old != now else { continue }
+                let place = layer.convert(layer.bounds, to: scene.root).intersection(scene.root.bounds)
+                #expect(place.isEmpty || watched.contains(place), "\(player) \(place) \(watched)")
             }
         }
     }

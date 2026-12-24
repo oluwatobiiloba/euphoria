@@ -53,6 +53,10 @@ public struct SharedState: Codable, Equatable, Sendable {
     public var displays: [Int: Player]?
     /// Whether the app writes how the music really sounds. See `SharedSound`.
     public var hasRealSound: Bool?
+    /// Whether to draw less often, because the Mac runs on its battery, saves power, or is hot.
+    public var savesPower: Bool?
+    /// The displays where nobody can see the player, by the same numbers as `displays`. Nothing has to move there.
+    public var unseen: Set<Int>?
 
     public init(playback: PlaybackState = .nothing, look: Look = Look()) {
         self.playback = playback
