@@ -32,6 +32,9 @@ final class SoundFollower: @unchecked Sendable { // everything happens on `queue
     }
 
     private let tell: @MainActor (Hearing) -> Void
+    /// Whether anyone can see the meters. If not, it only listens to a song it can still learn.
+    private var isSeen = true
+    private var isResting = false
     private lazy var shared = SharedSound(writes: true)
 
     private var song: Song?
@@ -51,6 +54,8 @@ final class SoundFollower: @unchecked Sendable { // everything happens on `queue
 
     // While moving from memory.
     private var memory: DispatchSourceTimer?
+    /// When the song that it knows would have begun, once it has found its place in it.
+    private var beginning: Date?
 
     init(tell: @escaping @MainActor (Hearing) -> Void) {
         self.tell = tell
@@ -64,26 +69,51 @@ final class SoundFollower: @unchecked Sendable { // everything happens on `queue
     }
 
     /// The song to follow, or nil to stop. Called whenever anything about it may have changed.
-    func follow(_ new: Song?) {
+    func follow(_ new: Song?, isSeen: Bool = true) {
         queue.async { [self] in
             let old = song
             song = new
+            self.isSeen = isSeen
             guard let new else {
                 if let old { finish(old) }
                 return stop()
             }
-            if let old, new.continues(old) { return checkListening() }
+            if let old, new.continues(old) {
+                if beginning != nil { return moveFromMemory() }
+                guard isNeeded(for: new) else { return rest() }
+                return isResting ? listen() : checkListening()
+            }
             if let old { finish(old) }
             memory?.cancel()
             memory = nil
+            beginning = nil
+            heard = nil
             if known?.name != new.name { known = new.isMusic ? HeardSong.read(new.name).map { (new.name, $0) } : nil }
-            if sound == nil || old?.app != new.app { listen() } else { heard = nil }
+            guard isNeeded(for: new) else { return rest() }
+            if sound == nil || old?.app != new.app { listen() }
         }
+    }
+
+    /// A song can only be learned from its beginning.
+    private func isNeeded(for song: Song) -> Bool {
+        isSeen || song.isMusic && known == nil && (heard?.start ?? song.playback.position(at: .now)) < 5
+    }
+
+    /// Stops listening until someone can see the meters again.
+    private func rest() {
+        guard !isResting else { return }
+        isResting = true
+        sound?.stop()
+        sound = nil
+        heard = nil
+        samples = []
+        log.notice("nobody can see the meters, stopped listening")
     }
 
     // MARK: Listening
 
     private func listen() {
+        isResting = false
         sound?.stop()
         sound = nil
         heard = nil
@@ -100,7 +130,7 @@ final class SoundFollower: @unchecked Sendable { // everything happens on `queue
     }
 
     private func hear(_ new: UnsafeBufferPointer<Float>) {
-        guard let song, let meter, memory == nil else { return }
+        guard let song, let meter, beginning == nil else { return }
         // AirPlay speakers take seconds to fill up, and nothing arrives meanwhile. What comes after isn't what comes next.
         if Date.now.timeIntervalSince(lastBuffer) > 0.3 { heard = nil }
         lastBuffer = .now
@@ -131,13 +161,13 @@ final class SoundFollower: @unchecked Sendable { // everything happens on `queue
     }
 
     private func checkProcesses() {
-        guard let song, memory == nil, AppSound.processes(of: song.app) != sound?.processes ?? [] else { return }
+        guard let song, beginning == nil, !isResting, AppSound.processes(of: song.app) != sound?.processes ?? [] else { return }
         listen()
     }
 
     /// Something may have gone quiet that shouldn't have: the person hasn't agreed yet, or macOS has lost the tap.
     private func checkListening() {
-        guard memory == nil else { return }
+        guard beginning == nil else { return }
         let silence = Date.now.timeIntervalSince(max(lastSound ?? began, began))
         if silence > 6 { set(AppSound.areMakingSound(sound?.processes ?? []) ? .silence : .elsewhere) }
         if silence > 20, triesInSilence < 5 {
@@ -160,6 +190,8 @@ final class SoundFollower: @unchecked Sendable { // everything happens on `queue
         samples = []
         memory?.cancel()
         memory = nil
+        beginning = nil
+        isResting = false
         triesInSilence = 0
         set(.fine)
     }
@@ -179,15 +211,26 @@ final class SoundFollower: @unchecked Sendable { // everything happens on `queue
             }
             return
         }
-        let start = Date.now.addingTimeInterval(-Double(place) / Double(HeardSong.rate))
+        beginning = .now - Double(place) / Double(HeardSong.rate)
         log.notice("knows this song, stopped listening after \(heard.count / HeardSong.rate, privacy: .public) s")
         sound?.stop()
         sound = nil
         self.heard = nil
-        let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now(), repeating: 1.0 / 30, leeway: .milliseconds(4))
+        moveFromMemory()
+    }
+
+    /// Only while someone can see it. It keeps its place in the song meanwhile.
+    private func moveFromMemory() {
+        guard isSeen, let known, let beginning else {
+            memory?.cancel()
+            memory = nil
+            return
+        }
+        guard memory == nil else { return }
+        let timer = DispatchSource.makeTimerSource(queue: queue), interval = 1 / Double(HeardSong.rate)
+        timer.schedule(deadline: .now(), repeating: interval, leeway: .milliseconds(5))
         timer.setEventHandler { [self] in
-            if let sound = known.heard.sound(at: Date.now.timeIntervalSince(start) * Double(HeardSong.rate)) { shared?.write(sound) }
+            if let sound = known.heard.sound(at: Date.now.timeIntervalSince(beginning) / interval) { shared?.write(sound) }
         }
         memory = timer
         timer.resume()

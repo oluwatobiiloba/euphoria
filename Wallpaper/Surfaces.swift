@@ -31,6 +31,7 @@ final class Surfaces: @unchecked Sendable {
     private var levels = Levels()
     private var sound = SoundSource()
     private var frame = 0
+    private var lastFrame = Date.distantPast
     private var clock: (timer: DispatchSourceTimer, interval: TimeInterval)?
 
     /// macOS often lets go of a wallpaper and asks for it again a moment later. Waiting avoids a black flash.
@@ -153,35 +154,46 @@ final class Surfaces: @unchecked Sendable {
         queue.asyncAfter(deadline: .now() + 0.5) { [self] in commit { old.root.removeFromSuperlayer() } }
     }
 
-    private func drawFrame() {
+    /// Whether windows leave any of its player free, as far as the app knows.
+    private func isSeen(_ surface: Surface) -> Bool {
+        surface.isActive && surface.display.map { state.unseen?.contains($0) != true } ?? true
+    }
+
+    /// When something other than the time has changed, it is drawn `everywhere`, so that nothing old comes into sight.
+    private func drawFrame(everywhere: Bool = true) {
         let now = Date.now
-        levels.follow(sound.sound(for: state, at: now))
+        levels.follow(sound.sound(for: state, at: now), after: now.timeIntervalSince(lastFrame))
+        lastFrame = now
         let moment = Moment(state.playback, levels: levels, artwork: artwork, at: now)
         // A screen saver nobody is looking at only needs to stay roughly right.
         frame += 1
         let includesScreenSaver = state.isScreenSaverOn || frame % 10 == 0 || (clock?.interval ?? 1) > 0.1
         commit {
-            for surface in surfaces.values where surface.isActive && (includesScreenSaver || !surface.isForScreenSaver) { surface.scene?.show(moment) }
+            for surface in surfaces.values where (everywhere ? surface.isActive : isSeen(surface)) && (includesScreenSaver || !surface.isForScreenSaver) { surface.scene?.show(moment) }
         }
     }
 
-    /// Draws 30 times a second while something moves with the sound, about 3 times while only the time and
-    /// title change, and not at all while the music is paused. A fire burns whether there is music or not.
+    /// Draws 30 times a second while something turns or moves with the sound, or 20 times to save power. Draws about 3
+    /// times while only the time and title change, and not at all while the music is paused or nobody can see it. A fire
+    /// burns whether there is music or not. Everything moves in the same frame: it is the redrawing of the screen that
+    /// costs power, however little of it has changed.
     private func keepTime() {
-        let ready = surfaces.values.filter(\.isActive), visible = ready.filter { state.isScreenSaverOn || !$0.isForScreenSaver }
+        let ready = surfaces.values.filter(isSeen), visible = ready.filter { state.isScreenSaverOn || !$0.isForScreenSaver }
+        let isPlaying = state.playback.isPlaying, frame = 1 / (state.savesPower == true ? 20.0 : 30)
         var interval: TimeInterval?
-        if visible.contains(where: { $0.scene?.neverRests == true }) { interval = 1.0 / 30 }
-        else if visible.contains(where: { $0.scene?.followsSound == true }), state.playback.isPlaying || !levels.isSilent { interval = 1.0 / 30 }
+        if visible.contains(where: { $0.scene?.neverRests == true }) { interval = frame }
+        else if isPlaying, visible.contains(where: { $0.scene?.turns == true }) { interval = frame }
+        else if visible.contains(where: { $0.scene?.followsSound == true }), isPlaying || !levels.isSilent { interval = frame }
         else if visible.contains(where: { $0.scene?.isWandering == true }) { interval = 1.0 / 20 }
-        else if ready.contains(where: { state.playback.isPlaying || $0.scene?.neverRests == true }) { interval = Moment.stepDuration }
+        else if ready.contains(where: { isPlaying || $0.scene?.neverRests == true }) { interval = Moment.stepDuration }
         guard interval != clock?.interval else { return }
         clock?.timer.cancel()
         clock = nil
         guard let interval else { return }
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(4))
+        timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(Int(interval * 100))) // a tenth, as Apple advises
         timer.setEventHandler { [self] in
-            drawFrame()
+            drawFrame(everywhere: false)
             if !state.playback.isPlaying { keepTime() } // until everything has come to rest
         }
         clock = (timer, interval)

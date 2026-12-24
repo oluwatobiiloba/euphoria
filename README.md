@@ -55,7 +55,11 @@ desktop goes dark for a few seconds the next time Euphoria opens, while it gets 
   `App/Models/` names the furniture and Vision cuts it out, once for each picture and only in the app: the wallpaper
   just reads where the players ended up. `EuphoriaKit`'s `Furniture` works out where and how large that is.
 - `App/SoundFollower.swift` listens for the meters. The app writes the levels to a small file that the wallpaper has
-  in memory too, 40 times a second.
+  in memory too, 40 times a second, or 20 once it knows the song and has stopped listening.
+- Power goes into redrawing the screen, not into Euphoria itself, so everything on a player moves in the same frame:
+  30 times a second, or 20 on the battery, in Low Power Mode or when the Mac is hot (`App/PowerWatch.swift`). An
+  endless Core Animation would run at the display's full rate, so there is none, and a test makes sure of it. While
+  windows cover the whole player, nothing moves (`App/SightWindow.swift`).
 - `NowPlaying/` is a small library that follows whatever plays on this Mac, or over AirPlay. macOS only tells its
   own programs about that, so the app has one of them, perl, load it.
 - `Tools/release.sh` makes a signed and notarized disk image, and `appcast.xml`, which installed copies read to
