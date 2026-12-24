@@ -257,6 +257,16 @@ final class AppModel {
     @ObservationIgnored private var hiding: Task<Void, Never>?
     @ObservationIgnored private lazy var power = PowerWatch { [weak self] in self?.followPower() }
     private let lockScreen = LockScreenSpace()
+    /// The players' parts, drawn by the app itself in windows over the wallpaper, where that costs a third.
+    @ObservationIgnored private let parts = DrawnParts()
+    @ObservationIgnored private var dying: Task<Void, Never>?
+    /// Windows can only be opened once the app has started, and shouldn't be while it ends.
+    @ObservationIgnored private var canDraw = false
+    /// For comparing what each saves, two switches that are on unless turned off from Terminal, and take effect within
+    /// seconds: `defaults write com.novacaneapp.Euphoria drawsParts -bool false` leaves everything to the wallpaper, and
+    /// `restsInLowPowerMode -bool false` lets the fast parts move in Low Power Mode.
+    private var drawsParts: Bool { UserDefaults.standard.object(forKey: "drawsParts") as? Bool ?? true }
+    private var rests: Bool { power.isLowPower && UserDefaults.standard.object(forKey: "restsInLowPowerMode") as? Bool ?? true }
 
     private var isReading = false
     private var isTurning = false
@@ -378,19 +388,27 @@ final class AppModel {
         state.look.light = light ?? .outside()
         state.hasRealSound = followsRealSound
         state.savesPower = power.savesPower
+        state.rests = rests
+        state.fireIsDown = nil
         state.unseen = nil
         publish()
+        followFire()
+        parts.lost = { [weak self] in self?.placeParts() }
         Task { await WallpaperRegistration.registerIfNeeded() }
         // A Focus may have begun or ended while Euphoria was closed.
         Task { focusPlayer = try? await PlayerDuringFocus.current.player?.player }
         mac = MacNowPlaying { [weak self] in Task { await self?.refresh() } }
-        listen(to: .default, NSApplication.didFinishLaunchingNotification.rawValue) { $0.followDisplays() }
+        listen(to: .default, NSApplication.didFinishLaunchingNotification.rawValue) {
+            $0.canDraw = true
+            $0.followDisplays()
+        }
         listen(to: .default, NSApplication.didChangeScreenParametersNotification.rawValue) { $0.checkDisplays() }
         // Nothing moves the wallpaper on without the app, so it shouldn't look as if it were still playing.
         listen(to: .default, NSApplication.willTerminateNotification.rawValue) {
             $0.state.playback = .nothing
             $0.state.isScreenSaverOn = true // nobody will say when it starts, so it has to be drawn as if it had
             $0.state.unseen = nil
+            $0.canDraw = false // the wallpaper draws everything again
             $0.publish()
             $0.tidying?.cancel()
             $0.desktopItems.setHidden(false)
@@ -405,8 +423,8 @@ final class AppModel {
             listen(to: .default, moment.rawValue) { $0.loginItem = SMAppService.mainApp.status }
         }
         let workspace = NSWorkspace.shared.notificationCenter
-        listen(to: workspace, NSWorkspace.screensDidSleepNotification.rawValue) { $0.areScreensAsleep = true; $0.followSight(); $0.followSound() }
-        listen(to: workspace, NSWorkspace.screensDidWakeNotification.rawValue) { $0.areScreensAsleep = false; $0.followSight(); $0.followSound() }
+        listen(to: workspace, NSWorkspace.screensDidSleepNotification.rawValue) { $0.areScreensAsleep = true; $0.parts.isAsleep = true; $0.followSight(); $0.followSound() }
+        listen(to: workspace, NSWorkspace.screensDidWakeNotification.rawValue) { $0.areScreensAsleep = false; $0.parts.isAsleep = false; $0.followSight(); $0.followSound() }
         observeSystemNotification(WallpaperPresence.changed) { [weak self] in self?.followWallpaper() }
         tidyDesktop()
         for app in MusicApp.allCases { listen(to: system, app.notification) { model in Task { await model.refresh() } } }
@@ -415,6 +433,10 @@ final class AppModel {
                 await refresh()
                 followLight()
                 followDay()
+                parts.beat()
+                // The switches for comparing may have been turned.
+                if state.rests != rests { followPower() }
+                placeParts()
                 // macOS may have written down the choice only after showing it.
                 if isWallpaperShowing != WallpaperPresence.isOnDesktop { followWallpaper() }
                 // Track changes arrive as notifications. This catches the rest, such as seeking inside the app.
@@ -682,16 +704,44 @@ final class AppModel {
         let old = state.playback
         change(&state.playback)
         if state.playback != old { publish() }
-        if state.playback.isPlaying != old.isPlaying { tidyDesktop() }
+        if state.playback.isPlaying != old.isPlaying {
+            tidyDesktop()
+            followFire()
+        }
         if state.playback != old { followSound() }
     }
 
     // MARK: Saving power
 
+    /// On the battery or when hot, what moves is drawn less often. In Low Power Mode what moves fast stands still.
     private func followPower() {
         state.savesPower = power.savesPower
-        log.notice("saves power: \(self.power.savesPower, privacy: .public)")
+        state.rests = rests
+        log.notice("saves power: \(self.power.savesPower, privacy: .public), Low Power Mode: \(self.power.isLowPower, privacy: .public)")
         publish()
+        followFire()
+    }
+
+    /// Short of power, a fire dies down to its embers a few minutes after the music has stopped, and flares up with the
+    /// next song. In Low Power Mode it is down all the time, like everything else that moves fast.
+    private func followFire() {
+        let isWanted = power.savesPower && !state.playback.isPlaying
+        if !isWanted || state.fireIsDown == true {
+            dying?.cancel()
+            dying = nil
+        }
+        if !isWanted, state.fireIsDown != nil {
+            state.fireIsDown = nil
+            publish()
+        } else if isWanted, state.fireIsDown != true, dying == nil {
+            dying = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(180), tolerance: .seconds(10))
+                guard !Task.isCancelled, let self else { return }
+                dying = nil
+                state.fireIsDown = true
+                publish()
+            }
+        }
     }
 
     /// Tells the wallpaper on which displays nobody can see the player. It has to be out of sight for a moment, so that
@@ -722,8 +772,22 @@ final class AppModel {
         followSound()
     }
 
+    /// Tells the wallpaper. Before that, the players' parts are brought up to date in the app's own windows, so that
+    /// they are there by the time the wallpaper leaves them out, and still there until it has taken them back.
     private func publish() {
+        let drawn = parts.follow(state, on: screensToDrawOn)
+        state.drawnByApp = drawn.isEmpty ? nil : drawn
         do { try state.write() } catch { log.error("could not save the state: \(error, privacy: .public)") }
+    }
+
+    /// Where the app can draw the parts over the wallpaper: on the desktop, if the wallpaper is one that leaves them out
+    /// there. A lock screen and a screen saver are above every window.
+    ///
+    /// Only on macOS 27 so far. That is where wallpapers were seen to lie under the app's windows, and where a frame
+    /// of a wallpaper was measured to cost three times as much. On macOS 26 the wallpaper goes on drawing everything.
+    private var screensToDrawOn: [NSScreen] {
+        guard #available(macOS 27, *) else { return [] }
+        return canDraw && drawsParts && isWallpaperShowing && WallpaperPresence.leavesPartsToApp && !isLocked && !state.isScreenSaverOn ? NSScreen.screens : []
     }
 
     /// Puts an invisible window over each control, on every screen, while the wallpaper is showing.
@@ -732,7 +796,10 @@ final class AppModel {
         for window in sights { window.close() }
         windows = []
         sights = []
-        defer { followSight() }
+        defer {
+            followSight()
+            placeParts()
+        }
         followSound()
         guard isWallpaperShowing else { return }
         for screen in NSScreen.screens {
@@ -748,6 +815,12 @@ final class AppModel {
         }
         if isLocked { lockScreen?.hold(windows) }
         log.notice("placed \(self.windows.count, privacy: .public) controls, locked \(self.isLocked, privacy: .public)")
+    }
+
+    /// Whether the app draws the parts may have changed with the lock, the displays or the wallpaper.
+    private func placeParts() {
+        let drawn = parts.follow(state, on: screensToDrawOn)
+        if drawn != state.drawnByApp ?? [] { publish() }
     }
 
     private func listen(to center: NotificationCenter, _ name: String, _ action: @escaping @MainActor (AppModel) -> Void) {

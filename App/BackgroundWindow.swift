@@ -340,7 +340,7 @@ struct ScenePreview: NSViewRepresentable {
             let picture = artwork ?? Artwork.image(for: state.playback)
             artwork = picture
             levels.follow(sound.sound(for: state))
-            scene?.show(Moment(state.playback, levels: levels, artwork: picture))
+            scene?.show(Moment(state, levels: levels, artwork: picture))
             CATransaction.commit()
         }
     }

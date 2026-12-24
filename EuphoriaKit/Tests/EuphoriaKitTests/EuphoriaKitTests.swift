@@ -801,3 +801,209 @@ struct PlayerPictureTests {
         #expect(seen.count == Player.allCases.count)
     }
 }
+
+/// What saves power: the app draws the parts itself, the fast ones stand still in Low Power Mode, and a fire dies down.
+/// It is part of `SceneTests` so that the two take turns: scenes share a fire's film, which is made for one queue.
+extension SceneTests { @Suite struct PowerTests {
+    static let size = CGSize(width: 900, height: 591)
+
+    private func moment(isPlaying: Bool = true, at time: Double = 0, rests: Bool = false, fireIsDown: Bool = false) -> Moment {
+        var track = SceneTests.track, levels = Levels()
+        track.isPlaying = isPlaying
+        for _ in 0..<40 { levels.follow(rests || !isPlaying ? .silence : .simulated(at: 26)) }
+        return Moment(track, levels: levels, artwork: Artwork.image(for: track), at: track.measuredAt + time, rests: rests, fireIsDown: fireIsDown)
+    }
+
+    /// What is on the screen. Unlike a still for macOS, it leaves out what is out of sight.
+    private func picture(of scenes: [PlayerScene]) throws -> [UInt8] {
+        let width = Int(Self.size.width), height = Int(Self.size.height)
+        let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: sRGB, bitmapInfo: pixelLayout))
+        context.concatenate(CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: CGFloat(height)))
+        for scene in scenes { scene.root.render(in: context) }
+        return Array(UnsafeBufferPointer(start: try #require(context.data).assumingMemoryBound(to: UInt8.self), count: width * height * 4))
+    }
+
+    private func layers(of layer: CALayer) -> [CALayer] { [layer] + (layer.sublayers ?? []).flatMap(layers) }
+    private func reels(of scene: PlayerScene) -> [CATransform3D] { layers(of: scene.root).filter { $0.cornerRadius > 0 }.map(\.transform) }
+    private func isSame(_ a: [CATransform3D], _ b: [CATransform3D]) -> Bool { a.count == b.count && zip(a, b).allSatisfy(CATransform3DEqualToTransform) }
+
+    /// The app's window of parts, over a wallpaper that only shows the photograph, looks like the wallpaper drawing it all.
+    @Test(arguments: Player.allCases) func thePartsFitOverThePhotograph(player: Player) throws {
+        for light in [Light.day, .night] {
+            let look = Look(player: player, finish: 1, light: light)
+            let whole = try #require(PlayerScene(look: look, size: Self.size, scale: 1)), photograph = try #require(PlayerScene(look: look, size: Self.size, scale: 1))
+            let parts = try #require(PlayerScene(look: look, size: Self.size, scale: 1, drawing: .parts))
+            photograph.hidesParts = true
+            for scene in [whole, photograph, parts] {
+                scene.show(moment())
+                scene.show(moment(at: 0.6))
+            }
+            let alone = try picture(of: [whole]), together = try picture(of: [photograph, parts]), bare = try picture(of: [photograph])
+            let different = zip(alone, together).filter { abs(Int($0) - Int($1)) > 3 }.count
+            #expect(different == 0, "\(player) \(light): \(different) of \(alone.count) differ")
+            #expect(bare != alone && !photograph.turns && !photograph.followsSound && !photograph.neverRests, "\(player) \(light)")
+            #expect(parts.turns == whole.turns && parts.followsSound == whole.followsSound && parts.neverRests == whole.neverRests)
+        }
+    }
+
+    /// The same in front of someone's own picture, and standing in it.
+    @Test(arguments: [Player.hifi, .tape, .phone, .tele, .hearth]) func thePartsFitInYourOwnPicture(player: Player) throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "euphoria-test-\(UUID().uuidString)"), file = folder.appending(path: "mine.png")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let mine = try #require(CGContext(data: nil, width: 1536, height: 1024, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB, bitmapInfo: pixelLayout))
+        mine.setFillColor(hex(0x2f6f4f)); mine.fill([CGRect(x: 0, y: 512, width: 1536, height: 512)])
+        mine.setFillColor(hex(0x6b4a2f)); mine.fill([CGRect(x: 0, y: 0, width: 1536, height: 512)])
+        try NSBitmapImageRep(cgImage: try #require(mine.makeImage())).representation(using: .png, properties: [:])!.write(to: file)
+        let name = try Backdrop.save(file, to: folder), spot = Spot.byHand(player, at: CGPoint(x: 0.5, y: 0.9), in: CGSize(width: 1536, height: 1024))
+        for look in [Look(player: player, finish: 0, background: name), Look(player: player, finish: 0, background: name, stand: Stand([player: spot]))] {
+            let whole = try #require(PlayerScene(look: look, size: Self.size, scale: 1, folder: folder)), photograph = try #require(PlayerScene(look: look, size: Self.size, scale: 1, folder: folder))
+            let parts = try #require(PlayerScene(look: look, size: Self.size, scale: 1, folder: folder, drawing: .parts))
+            photograph.hidesParts = true
+            for scene in [whole, photograph, parts] {
+                scene.show(moment())
+                scene.show(moment(at: 0.6))
+            }
+            let alone = try picture(of: [whole]), together = try picture(of: [photograph, parts])
+            let different = zip(alone, together).filter { abs(Int($0) - Int($1)) > 3 }.count
+            #expect(different == 0, "\(player), stands in the picture: \(look.stand != nil): \(different) of \(alone.count) differ")
+            #expect(parts.fastAreas == whole.fastAreas)
+        }
+    }
+
+    /// The app watches these places to know whether anyone can see a part that needs many frames a second.
+    @Test(arguments: Player.allCases) func knowsWhereItsFastPartsAre(player: Player) throws {
+        let size = CGSize(width: 1800, height: 1169), look = Look(player: player, finish: 0)
+        let scene = try #require(PlayerScene(look: look, size: size, scale: 1, drawing: .parts)), whole = try #require(PlayerScene(look: look, size: size, scale: 1))
+        #expect(scene.fastAreas == whole.fastAreas)
+        #expect(scene.fastAreas.isEmpty == !(scene.turns || scene.followsSound || scene.neverRests))
+        #expect(scene.followsSound == player.followsSound)
+        let watched = PictureSpace.onScreen(PictureSpace.player, screen: size).insetBy(dx: -4, dy: -4)
+        #expect(scene.fastAreas.allSatisfy { !$0.isEmpty && watched.contains($0) }, "\(player) \(scene.fastAreas)")
+        // Within one second of a song without an end, only the sound and the time move anything. All of that is in those places.
+        let body = try #require(scene.root.sublayers?.first?.sublayers?.first)
+        #expect(scene.root.sublayers?.first?.sublayers?.count == 1)
+        var track = SceneTests.track, levels = Levels(), before: [ObjectIdentifier: [AnyHashable]] = [:], moved = 0
+        track = PlaybackState(title: track.title, artist: track.artist, duration: 0, isPlaying: true, position: 0, measuredAt: track.measuredAt, volume: 0.7)
+        for tick in 0..<12 {
+            levels.follow(Sound(bands: [Double](repeating: tick % 2 == 0 ? 1 : 0.3, count: Sound.bandCount), thump: tick % 2 == 0 ? 1 : 0.2), after: 0.2)
+            scene.show(Moment(track, levels: levels, artwork: Artwork.image(for: track), at: track.measuredAt + Double(tick) * 0.07))
+            for part in body.sublayers ?? [] {
+                let all = layers(of: part), turn = part.affineTransform(), scale = hypot(turn.a, turn.b)
+                let now: [AnyHashable] = all.flatMap { [$0.contents.map { ObjectIdentifier($0 as AnyObject) }, $0.bounds.width, $0.bounds.height, $0.opacity, $0.transform.m11, $0.transform.m12, $0.transform.m41] as [AnyHashable] }
+                defer { before[ObjectIdentifier(part)] = now }
+                guard let old = before[ObjectIdentifier(part)], old != now else { continue }
+                moved += 1
+                // A round part turns inside its own circle, whatever the corners of its layer do.
+                let frame = part.cornerRadius > 0 ? CGRect(x: part.position.x - part.bounds.width * scale / 2, y: part.position.y - part.bounds.height * scale / 2, width: part.bounds.width * scale, height: part.bounds.height * scale) : part.frame
+                let place = body.convert(frame, to: scene.root).intersection(scene.root.bounds)
+                #expect(scene.fastAreas.contains { $0.insetBy(dx: -1, dy: -1).contains(place) }, "\(player) \(place)")
+            }
+        }
+        #expect((moved > 0) == !scene.fastAreas.isEmpty, "\(player)")
+    }
+
+    /// While the app draws the parts, the wallpaper keeps only the photograph and changes nothing. A still for macOS
+    /// shows the whole player all the same, as it is by then.
+    @Test func leavesThePartsToTheApp() throws {
+        let scene = try #require(PlayerScene(look: Look(player: .tape, finish: 0), size: Self.size, scale: 1))
+        scene.show(moment())
+        let before = reels(of: scene), shown = try picture(of: [scene])
+        #expect(scene.turns && before.count == 2)
+        scene.hidesParts = true
+        #expect(!scene.turns)
+        scene.show(moment(at: 0.6))
+        let bare = try picture(of: [scene])
+        #expect(isSame(reels(of: scene), before) && bare != shown)
+        func still(at moment: Moment?) throws -> Data {
+            let surface = try #require(scene.snapshot(at: moment))
+            surface.lock(options: .readOnly, seed: nil)
+            defer { surface.unlock(options: .readOnly, seed: nil) }
+            return Data(bytes: surface.baseAddress, count: surface.allocationSize)
+        }
+        let stillWithout = try still(at: moment(at: 0.6)), bareAgain = try picture(of: [scene])
+        #expect(reels(of: scene).allSatisfy { abs(atan2($0.m12, $0.m11) - .pi / 2) < 1e-6 } && bareAgain == bare)
+        scene.hidesParts = false
+        scene.show(moment(at: 0.6))
+        let stillWith = try still(at: nil), with = try picture(of: [scene])
+        #expect(scene.turns && stillWith == stillWithout && with != bare)
+    }
+
+    /// In Low Power Mode what moves fast stands still where it was, and goes on from there.
+    @Test func standsStillToSavePower() throws {
+        let scene = try #require(PlayerScene(look: Look(player: .tape, finish: 0), size: Self.size, scale: 1))
+        scene.show(moment())
+        scene.show(moment(at: 0.6))
+        let quarter = reels(of: scene)
+        #expect(quarter.allSatisfy { abs(atan2($0.m12, $0.m11) - .pi / 2) < 1e-6 })
+        scene.show(moment(at: 1.2, rests: true))
+        scene.show(moment(at: 30, rests: true))
+        #expect(isSame(reels(of: scene), quarter))
+        scene.show(moment(at: 31))
+        #expect(isSame(reels(of: scene), quarter))
+        scene.show(moment(at: 31.6))
+        #expect(reels(of: scene).allSatisfy { abs(abs(atan2($0.m12, $0.m11)) - .pi) < 1e-6 })
+
+        var state = SharedState(playback: SceneTests.track), source = SoundSource()
+        state.playback.isPlaying = true
+        #expect(!state.isResting && !state.isFireDown && source.sound(for: state) != .silence)
+        state.rests = true
+        #expect(state.isResting && state.isFireDown && source.sound(for: state) == .silence)
+        let now = Moment(state, levels: Levels(), artwork: Artwork.image(for: state.playback))
+        #expect(now.rests && now.fireIsDown)
+        state.isScreenSaverOn = true // a screen saver always moves
+        #expect(!state.isResting && !state.isFireDown && source.sound(for: state) != .silence)
+        state = SharedState(playback: SceneTests.track)
+        state.fireIsDown = true
+        #expect(state.isFireDown && !state.isResting)
+    }
+
+    /// A fire goes on burning while it dies down, then leaves its embers and wants no more frames.
+    @Test(arguments: [PlayerScene.Layers.all, .parts]) func theFireDiesDown(drawing: PlayerScene.Layers) throws {
+        func scene() throws -> PlayerScene { try #require(PlayerScene(look: Look(player: .hearth, light: .night), size: Self.size, scale: 1, drawing: drawing)) }
+        let fire = try scene()
+        fire.show(moment(isPlaying: false))
+        let film = try #require(layers(of: fire.root).first { $0.contents.map { CFGetTypeID($0 as CFTypeRef) == CVPixelBufferGetTypeID() } ?? false })
+        #expect(fire.neverRests && film.opacity == 1)
+        fire.show(moment(isPlaying: false, at: 1, fireIsDown: true))
+        #expect(fire.neverRests && film.opacity == 0 && film.animation(forKey: "fade") != nil)
+        fire.show(moment(isPlaying: false, at: 1 + PlayerScene.fireFade - 0.1, fireIsDown: true))
+        #expect(fire.neverRests)
+        fire.show(moment(isPlaying: false, at: 1 + PlayerScene.fireFade, fireIsDown: true))
+        #expect(!fire.neverRests)
+        for animation in (film.animationKeys() ?? []).compactMap(film.animation) { #expect(animation.duration < 5 && animation.repeatCount == 0) }
+        fire.show(moment(at: 60))
+        #expect(fire.neverRests && film.opacity == 1)
+        // One that is made while the fire is down doesn't flare up first.
+        let late = try scene()
+        late.show(moment(isPlaying: false, fireIsDown: true))
+        #expect(!late.neverRests && layers(of: late.root).allSatisfy { $0.contents.map { CFGetTypeID($0 as CFTypeRef) != CVPixelBufferGetTypeID() } ?? true })
+    }
+
+    @Test func theStateSaysWhatSavesPower() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "euphoria-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var state = SharedState(playback: SceneTests.track, look: Look(player: .hearth))
+        state.rests = true
+        state.fireIsDown = true
+        state.drawnByApp = [1, 3]
+        try state.write(to: folder)
+        #expect(SharedState.read(from: folder) == state)
+        // A file from before any of this.
+        var old = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: Any])
+        for name in ["rests", "fireIsDown", "drawnByApp"] { old[name] = nil }
+        let read = try JSONDecoder().decode(SharedState.self, from: JSONSerialization.data(withJSONObject: old))
+        #expect(read.rests == nil && read.fireIsDown == nil && read.drawnByApp == nil && !read.isResting && !read.isFireDown)
+    }
+
+    /// The wallpaper only leaves the parts to the app while the app shows signs of life.
+    @Test func theAppShowsSignsOfLife() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "euphoria-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(AppPulse(file) == nil)
+        let app = try #require(AppPulse(file, writes: true)), wallpaper = try #require(AppPulse(file))
+        #expect(!wallpaper.isAlive())
+        app.beat()
+        #expect(wallpaper.isAlive() && wallpaper.isAlive(at: .now + AppPulse.interval) && !wallpaper.isAlive(at: .now + 2 * AppPulse.interval))
+    }
+} }

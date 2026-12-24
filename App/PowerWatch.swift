@@ -5,13 +5,17 @@ import IOKit.ps
 /// Whether the Mac has power to spare. macOS says when that changes, so nothing has to ask.
 @MainActor
 final class PowerWatch {
+    /// On its battery, in Low Power Mode, or hot.
     private(set) var savesPower = PowerWatch.shouldSave
+    /// In Low Power Mode, which asks for more: what moves fast stands still.
+    private(set) var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     private var observers: [any NSObjectProtocol] = []
 
     init(changed: @escaping @MainActor () -> Void) {
         let check: @MainActor @Sendable () -> Void = { [weak self] in
-            guard let self, Self.shouldSave != savesPower else { return }
-            savesPower.toggle()
+            guard let self, Self.shouldSave != savesPower || ProcessInfo.processInfo.isLowPowerModeEnabled != isLowPower else { return }
+            savesPower = Self.shouldSave
+            isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
             changed()
         }
         observeSystemNotification(kIOPSNotifyPowerSource, check)

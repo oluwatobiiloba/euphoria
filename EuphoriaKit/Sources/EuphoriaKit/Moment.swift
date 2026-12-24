@@ -11,14 +11,25 @@ public struct Moment {
     let artwork: CGImage
     /// Moves long titles along, one letter at a time.
     let step: Int
+    /// Whether what moves fast stands still, to save power. Records and reels don't turn, and `levels` are silence.
+    let rests: Bool
+    /// Whether a fire has died down to its embers.
+    let fireIsDown: Bool
 
-    public init(_ playback: PlaybackState, levels: Levels, artwork: CGImage, at date: Date = .now) {
+    public init(_ playback: PlaybackState, levels: Levels, artwork: CGImage, at date: Date = .now, rests: Bool = false, fireIsDown: Bool = false) {
         self.playback = playback
         self.levels = levels
         self.artwork = artwork
+        self.rests = rests
+        self.fireIsDown = fireIsDown
         position = playback.position(at: date)
         time = date.timeIntervalSinceReferenceDate
         step = playback.isPlaying ? Int(date.timeIntervalSinceReferenceDate / Self.stepDuration) : 0
+    }
+
+    /// What the app's state says, with what stands still to save power.
+    public init(_ state: SharedState, levels: Levels, artwork: CGImage, at date: Date = .now) {
+        self.init(state.playback, levels: levels, artwork: artwork, at: date, rests: state.isResting, fireIsDown: state.isFireDown)
     }
 
     public static let stepDuration = 0.32

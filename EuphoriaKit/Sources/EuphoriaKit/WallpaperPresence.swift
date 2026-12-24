@@ -13,10 +13,28 @@ public enum WallpaperPresence {
         return token
     }()
 
+    /// Holds the process ID of a wallpaper that leaves a player's parts out where the app draws them itself (see
+    /// `SharedState.drawnByApp`). One from before that would draw them as well, so the app has to know which is showing.
+    private static let partsToken: Int32 = {
+        var token: Int32 = 0
+        notify_register_check("com.novacaneapp.Euphoria.wallpaper-leaves-parts", &token)
+        return token
+    }()
+
     /// Called by the wallpaper.
     public static func announce(isShowing: Bool) {
+        notify_set_state(partsToken, UInt64(getpid()))
         notify_set_state(token, isShowing ? UInt64(getpid()) : 0)
         notify_post(changed)
+    }
+
+    /// Called by the app: whether the wallpaper that is showing leaves the parts to the app when asked. Just after an
+    /// update an older one may still be running, and both would draw them, one over the other.
+    public static var leavesPartsToApp: Bool {
+        var showing: UInt64 = 0, able: UInt64 = 0
+        notify_get_state(token, &showing)
+        notify_get_state(partsToken, &able)
+        return showing != 0 && showing == able
     }
 
     /// Called by the app. Euphoria may be the screen saver only, with another wallpaper on the desktop, and macOS

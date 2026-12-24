@@ -13,15 +13,35 @@ import VideoToolbox
 ///
 /// Not thread-safe. The wallpaper uses it from one queue.
 public final class PlayerScene: @unchecked Sendable {
+    /// What a scene draws.
+    public enum Layers: Sendable {
+        /// The photograph and every part on it.
+        case all
+        /// Every part, and no photograph. The app shows these in a window of its own over the wallpaper, where a frame
+        /// costs a third of what macOS makes it cost in a wallpaper.
+        case parts
+    }
+
     public let root = CALayer()
     public private(set) var look: Look
     /// Whether it has something that moves with the sound.
-    public private(set) var followsSound = false
+    public var followsSound: Bool { hasSoundParts && !hidesParts }
     /// Whether it has a record or reels that turn while music plays. Without these or anything that follows the sound,
     /// it only needs a new `Moment` every `Moment.stepDuration`.
-    public private(set) var turns = false
-    /// Whether something in it moves even without music.
-    public private(set) var neverRests = false
+    public var turns: Bool { hasTurningParts && !hidesParts }
+    /// Whether something in it moves even without music: a fire, unless it has died down.
+    public var neverRests: Bool { hasFilm && !hidesParts && !isFireOut }
+    /// Whether the app draws the parts itself, over this scene. Then only the photograph is left here, and nothing
+    /// changes until they come back with the next `show`.
+    public var hidesParts = false {
+        didSet {
+            body.isHidden = hidesParts
+            if oldValue, !hidesParts { isBack = true }
+        }
+    }
+    /// Where the parts are that need many frames a second, in `root`. If nobody can see any of these places, a frame
+    /// every `Moment.stepDuration` will do.
+    public private(set) var fastAreas: [CGRect] = []
     /// As a screen saver it doesn't stand still when the music does. Takes effect with the next `show`.
     public var isScreenSaver = false
     /// Whether it needs new `Moment`s without music, 20 times a second, because it is a screen saver.
@@ -30,7 +50,15 @@ public final class PlayerScene: @unchecked Sendable {
     private let world = CALayer()
     /// Holds the parts of the player, and moves with it.
     private let body = CALayer()
-    private var photo: CGImage
+    /// Nil once a scene of parts has cut its pieces from it.
+    private var photo: CGImage?
+    private let drawing: Layers
+    private var hasSoundParts = false, hasTurningParts = false, hasFilm = false
+    /// Whether a fire has finished dying down.
+    private var isFireOut = false
+    /// Whether the parts have just come back into sight. They are then as they should be by now, at once: a lamp that
+    /// went out meanwhile doesn't fade first.
+    private var isBack = false
     /// From the player's own scene to where it stands in the photograph.
     private var placement = CGAffineTransform.identity
     private let photoLayer = CALayer()
@@ -43,6 +71,8 @@ public final class PlayerScene: @unchecked Sendable {
     /// Pixels across the photograph that there is a use for.
     private let width: Int
     private var updates: [(Moment) -> Void] = []
+    /// For what isn't a part of the player: the screen saver's light.
+    private var ownUpdates: [(Moment) -> Void] = []
     /// Layers that show a frame of a film, which Core Graphics can't draw.
     private var films: [CALayer] = []
 
@@ -54,7 +84,7 @@ public final class PlayerScene: @unchecked Sendable {
         return CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
     }
 
-    public init?(look: Look, size: CGSize, scale: CGFloat, folder: URL = SharedState.folder) {
+    public init?(look: Look, size: CGSize, scale: CGFloat, folder: URL = SharedState.folder, drawing: Layers = .all) {
         guard let original = Self.picture(for: look), size.width > 0, size.height > 0 else { return nil }
         let space = PictureSpace.bounds, visible = PictureSpace.visibleRect(filling: size), zoom = size.width / visible.width
         let width = Int((space.width * zoom * scale).rounded(.up))
@@ -62,6 +92,7 @@ public final class PlayerScene: @unchecked Sendable {
         self.width = width
         self.look = look
         self.photo = photo
+        self.drawing = drawing
         self.folder = folder
         self.scale = scale
         placement = placed == nil ? .identity : look.spot?.placement ?? .identity
@@ -74,20 +105,23 @@ public final class PlayerScene: @unchecked Sendable {
         world.setAffineTransform(CGAffineTransform(scaleX: zoom, y: zoom))
         world.position = CGPoint(x: (space.minX - visible.minX) * zoom, y: (space.minY - visible.minY) * zoom)
         root.addSublayer(world)
-        photoLayer.contents = photo
-        photoLayer.frame = space
-        world.addSublayer(photoLayer)
+        if drawing == .all {
+            photoLayer.contents = photo
+            photoLayer.frame = space
+            world.addSublayer(photoLayer)
+        }
         body.anchorPoint = .zero
         body.setAffineTransform(placement)
         world.addSublayer(body)
         build()
-        if !neverRests { wanderingLight() }
+        if drawing == .parts { self.photo = nil } // every piece has been cut by now
+        if !hasFilm { wanderingLight() }
     }
 
     /// Moves a player that stands in a picture, or changes its size. Its parts stay as they were drawn, so this is quick
     /// but not quite sharp, and is only for while someone is moving it. Returns whether it could be done.
     public func move(to spot: Spot) -> Bool {
-        guard let now = look.spot, now.isAlone == spot.isAlone, let name = look.background else { return false }
+        guard drawing == .all, let now = look.spot, now.isAlone == spot.isAlone, let name = look.background else { return false }
         if parts == nil, let original = Self.picture(for: look) { parts = Backdrop.Parts(original, of: look, on: name, in: folder, width: width)?.reduced() }
         guard let new = parts?.together(spot) else { return false }
         let player = look.player // read before `look` is changed: doing both at once is not allowed
@@ -100,11 +134,17 @@ public final class PlayerScene: @unchecked Sendable {
     }
 
     public func show(_ moment: Moment) {
-        for update in updates { update(moment) }
+        if !hidesParts {
+            for update in updates { update(moment) }
+            isBack = false
+        }
+        for update in ownUpdates { update(moment) }
     }
 
-    /// A still of the scene as it is now, in the form macOS takes pictures from a wallpaper.
-    public func snapshot() -> IOSurface? {
+    /// A still of the scene as it is now, in the form macOS takes pictures from a wallpaper. It shows the whole player
+    /// even while the app draws the parts: as they are at `moment` then, since they haven't changed here meanwhile.
+    public func snapshot(at moment: Moment? = nil) -> IOSurface? {
+        if hidesParts, let moment { for update in updates { update(moment) } }
         let width = Int((root.bounds.width * scale).rounded()), height = Int((root.bounds.height * scale).rounded())
         guard let surface = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA]) else { return nil }
         surface.lock(options: [], seed: nil)
@@ -129,7 +169,9 @@ public final class PlayerScene: @unchecked Sendable {
         bitmap.concatenate(CGAffineTransform(a: scale, b: 0, c: 0, d: -scale, tx: 0, ty: CGFloat(bitmap.height)))
         let frames = films.map(\.contents)
         for layer in films { layer.contents = layer.contents.flatMap(Self.still) }
+        if hidesParts { body.isHidden = false }
         root.render(in: bitmap)
+        if hidesParts { body.isHidden = true }
         for (layer, frame) in zip(films, frames) { layer.contents = frame }
     }
 
@@ -151,12 +193,14 @@ extension PlayerScene {
         let layer = CALayer(), frame = rect.applying(PictureSpace.transform(atDepth: depth))
         layer.frame = frame
         add(layer)
+        // A scene of parts lets go of the photograph, so it keeps what is under this.
+        let under = drawing == .parts && blend != nil ? copied(piece(of: frame)) : nil
         var shown: [String]?
         updates.append { [unowned self] moment in
             let key = key(moment)
             guard key != shown else { return }
             shown = key
-            layer.contents = bitmap(frame, depth, blend) { draw($0, moment) }
+            layer.contents = bitmap(frame, depth, blend, under: under) { draw($0, moment) }
         }
     }
 
@@ -165,22 +209,22 @@ extension PlayerScene {
         let lamp = layer(rect, depth, .screen, draw), rest: Float = look.light == .night ? 0.25 : 0
         lamp.opacity = rest
         add(lamp)
-        updates.append { moment in
+        updates.append { [unowned self] moment in
             let goal = moment.playback.isPlaying ? 1 : rest
             guard goal != lamp.opacity else { return }
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = lamp.presentation()?.opacity ?? lamp.opacity
             fade.duration = 0.6
             lamp.opacity = goal
-            lamp.add(fade, forKey: "fade")
+            if isBack { lamp.removeAnimation(forKey: "fade") } else { lamp.add(fade, forKey: "fade") }
         }
     }
 
     /// A light that swells with the bass while music plays.
     func pulse(_ rect: CGRect, depth: CGFloat, _ draw: (Pen) -> Void) {
         let light = layer(rect, depth, .screen, draw)
-        followsSound = true
-        add(light)
+        hasSoundParts = true
+        addFast(light)
         updates.append { moment in
             let level = Float(moment.levels.thump)
             light.opacity = level < 0.004 ? 0 : 0.3 + 0.7 * level // 0 once the sound has died away
@@ -192,20 +236,40 @@ extension PlayerScene {
         guard let film = Film.named("\(name)-\(look.light.rawValue)") else { return }
         let layer = CALayer()
         layer.frame = rect
-        neverRests = true
+        hasFilm = true
         films.append(layer)
-        add(layer)
-        updates.append { moment in
-            guard let frame = film.frame(at: moment.time) else { return }
+        addFast(layer)
+        // A fire that dies down goes on burning while it fades, and leaves the embers in the photograph.
+        var downSince: TimeInterval?, hasShown = false
+        updates.append { [unowned self] moment in
+            if moment.fireIsDown != (downSince != nil) {
+                let isSudden = !hasShown || isBack // it died down, or flared up, while nobody saw it here
+                downSince = moment.fireIsDown ? (isSudden ? -.infinity : moment.time) : nil
+                if isSudden {
+                    layer.removeAnimation(forKey: "fade")
+                } else {
+                    let fade = CABasicAnimation(keyPath: "opacity")
+                    fade.fromValue = layer.presentation()?.opacity ?? layer.opacity
+                    fade.duration = moment.fireIsDown ? Self.fireFade : 0.8
+                    layer.add(fade, forKey: "fade")
+                }
+                layer.opacity = moment.fireIsDown ? 0 : 1
+            }
+            hasShown = true
+            isFireOut = downSince.map { moment.time - $0 >= Self.fireFade } ?? false
+            guard !isFireOut, let frame = film.frame(at: moment.time) else { return }
             layer.contents = frame
         }
     }
 
+    /// How long a fire takes to die down, in seconds.
+    static let fireFade = 4.0
+
     /// A glow over a film that swells with the bass. It can't be blended with what is under it, so it stays faint.
     func flare(_ rect: CGRect, strength: Float, _ draw: (Pen) -> Void) {
         let light = layer(rect, 0, nil, draw)
-        followsSound = true
-        add(light)
+        hasSoundParts = true
+        addFast(light)
         updates.append { light.opacity = strength * Float($0.levels.thump) }
     }
 
@@ -224,7 +288,7 @@ extension PlayerScene {
         disc.frame = flat.bounds
         flat.addSublayer(disc)
         flat.setAffineTransform(CGAffineTransform(scaleX: 1, y: squash))
-        add(flat)
+        addFast(flat)
         var shown: String?
         updates.append { [unowned self] moment in
             guard moment.track != shown else { return }
@@ -246,8 +310,8 @@ extension PlayerScene {
 
     /// A speaker cone: a round piece of the photograph that moves with the bass.
     func cone(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, depth: CGFloat) {
-        let cone = roundPiece(x, y, radius * 0.79, depth)
-        followsSound = true
+        let cone = roundPiece(x, y, radius * 0.79, depth, grows: 0.022)
+        hasSoundParts = true
         updates.append { cone.setAffineTransform(CGAffineTransform(scaleX: 1 + 0.022 * $0.levels.thump, y: 1 + 0.022 * $0.levels.thump)) }
     }
 
@@ -280,7 +344,7 @@ extension PlayerScene {
     /// A row of bars that grow upwards. `draw` draws them all at full height, and each shows part of that.
     func equaliser(_ rect: CGRect, bars: Int, spacing: CGFloat, barWidth: CGFloat, depth: CGFloat, _ draw: (Pen) -> Void) {
         let place = PictureSpace.transform(atDepth: depth), whole = rect.applying(place), full = bitmap(whole, depth, .screen, draw)
-        followsSound = true
+        hasSoundParts = true
         for index in 0..<bars {
             let window = CALayer(), content = CALayer()
             let frame = CGRect(x: rect.minX + CGFloat(index) * spacing, y: rect.minY, width: barWidth, height: rect.height).applying(place)
@@ -291,7 +355,7 @@ extension PlayerScene {
             content.contents = full
             content.frame = whole.offsetBy(dx: -frame.minX, dy: -frame.minY)
             window.addSublayer(content)
-            add(window)
+            addFast(window, area: index == 0 ? whole : .null)
             updates.append { moment in
                 let height = max(2 * place.a, frame.height * moment.levels.bands[index])
                 window.bounds = CGRect(x: 0, y: frame.height - height, width: frame.width, height: height)
@@ -312,8 +376,8 @@ extension PlayerScene {
         needle.anchorPoint = CGPoint(x: 0.5, y: 1)
         needle.position = CGPoint(x: centre.x - frame.minX, y: centre.y - frame.minY)
         window.addSublayer(needle)
-        add(window)
-        followsSound = true
+        addFast(window)
+        hasSoundParts = true
         updates.append { moment in
             let bands = moment.levels.bands, level = bands[1 + channel] * 0.55 + bands[5 + channel * 2] * 0.45
             needle.setAffineTransform(CGAffineTransform(rotationAngle: (88 * level - 46) * .pi / 180))
@@ -328,7 +392,7 @@ extension PlayerScene {
         window.masksToBounds = true
         disc.frame = frame.offsetBy(dx: -left, dy: -frame.minY)
         window.addSublayer(disc)
-        add(window)
+        addFast(window)
         var shown: String?
         updates.append { [unowned self] moment in
             guard moment.track != shown else { return }
@@ -348,13 +412,14 @@ extension PlayerScene {
     /// because plain black darkens what is under it as real shade would, without a blend mode. An animation would
     /// have the window server draw the whole screen again at the display's full rate, so it is moved from here.
     private func wanderingLight() {
+        guard drawing == .all else { return }
         let screen = root.bounds, shade = CALayer()
         shade.contents = Self.shade
         shade.bounds = CGRect(x: 0, y: 0, width: screen.width * 2.4, height: screen.height * 2.4)
         shade.position = CGPoint(x: screen.midX, y: screen.midY)
         shade.opacity = 0
         root.addSublayer(shade)
-        updates.append { [unowned self] moment in
+        ownUpdates.append { [unowned self] moment in
             isWandering = isScreenSaver && !moment.playback.isPlaying
             if isWandering { // two times that don't fit into each other, so the path takes long to repeat
                 shade.position = CGPoint(x: screen.midX + screen.width * 0.3 * sin(moment.time * 2 * .pi / 31),
@@ -386,6 +451,14 @@ extension PlayerScene {
 
     private func add(_ layer: CALayer) { body.addSublayer(layer) }
 
+    /// Adds a part that needs a new picture many times a second. `area` is all the room it ever takes, if that is more
+    /// than its frame, or nothing if another part has said so already.
+    private func addFast(_ layer: CALayer, area: CGRect? = nil) {
+        body.addSublayer(layer)
+        let area = area ?? layer.frame
+        if !area.isNull { fastAreas.append(body.convert(area, to: root).intersection(root.bounds)) }
+    }
+
     private func layer(_ rect: CGRect, _ depth: CGFloat, _ blend: CGBlendMode?, _ draw: (Pen) -> Void) -> CALayer {
         let layer = CALayer()
         layer.frame = rect.applying(PictureSpace.transform(atDepth: depth))
@@ -393,16 +466,17 @@ extension PlayerScene {
         return layer
     }
 
-    private func roundPiece(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, _ depth: CGFloat) -> CALayer {
+    /// `grows` is by how much of its size it ever gets larger.
+    private func roundPiece(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, _ depth: CGFloat, grows: CGFloat = 0) -> CALayer {
         let piece = layer(Pen.box(x, y, radius), depth, .normal) { _ in }
         piece.cornerRadius = piece.bounds.width / 2
         piece.masksToBounds = true
-        add(piece)
+        addFast(piece, area: piece.frame.insetBy(dx: -piece.frame.width * grows / 2, dy: -piece.frame.height * grows / 2))
         return piece
     }
 
     /// Draws one part. With a blend mode, the drawing goes onto a copy of the photograph under it.
-    private func bitmap(_ frame: CGRect, _ depth: CGFloat, _ blend: CGBlendMode?, _ draw: (Pen) -> Void) -> CGImage? {
+    private func bitmap(_ frame: CGRect, _ depth: CGFloat, _ blend: CGBlendMode?, under: (CGImage?, CGRect)? = nil, _ draw: (Pen) -> Void) -> CGImage? {
         let width = Int((frame.width * density).rounded(.up)), height = Int((frame.height * density).rounded(.up))
         guard width > 0, height > 0, let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB, bitmapInfo: pixelLayout) else { return nil }
         context.translateBy(x: 0, y: CGFloat(height))
@@ -410,7 +484,7 @@ extension PlayerScene {
         context.translateBy(x: -frame.minX, y: -frame.minY)
         let place = PictureSpace.transform(atDepth: depth), pen = Pen(context: context, unit: density * place.a)
         if let blend {
-            let (piece, area) = piece(of: frame)
+            let (piece, area) = under ?? piece(of: frame)
             if let piece { pen.image(piece, in: area) }
             context.setBlendMode(blend)
             context.beginTransparencyLayer(auxiliaryInfo: nil)
@@ -423,10 +497,18 @@ extension PlayerScene {
 
     /// The photograph under `rect`, widened to whole pixels.
     private func piece(of rect: CGRect) -> (CGImage?, CGRect) {
+        guard let photo else { return (nil, rect) }
         let space = PictureSpace.bounds, k = CGFloat(photo.width) / space.width
         let pixels = rect.applying(placement).offsetBy(dx: -space.minX, dy: -space.minY).applying(CGAffineTransform(scaleX: k, y: k)).insetBy(dx: -2, dy: -2).integral
             .intersection(CGRect(x: 0, y: 0, width: photo.width, height: photo.height))
         return (photo.cropping(to: pixels), pixels.applying(CGAffineTransform(scaleX: 1 / k, y: 1 / k)).offsetBy(dx: space.minX, dy: space.minY).applying(placement.inverted()))
+    }
+
+    /// A piece that no longer needs the photograph it was cut from.
+    private func copied(_ piece: (CGImage?, CGRect)) -> (CGImage?, CGRect) {
+        guard let image = piece.0, let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB, bitmapInfo: pixelLayout) else { return piece }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return (context.makeImage(), piece.1)
     }
 
     private func averageColour(of rect: CGRect) -> CGColor {
@@ -441,14 +523,15 @@ extension PlayerScene {
     /// an animation, because the window server would run that at the display's full rate, up to 120 times a second,
     /// which costs several times as much power as all the meters.
     private func turnWithMusic(_ layer: CALayer) {
-        turns = true
+        hasTurningParts = true
         var turned = 0.0, last: TimeInterval?
         updates.append { moment in
-            if moment.playback.isPlaying, let last {
+            let turns = moment.playback.isPlaying && !moment.rests
+            if turns, let last {
                 turned = (turned + (moment.time - last) / 2.4).truncatingRemainder(dividingBy: 1)
                 layer.setAffineTransform(CGAffineTransform(rotationAngle: turned * 2 * .pi))
             }
-            last = moment.playback.isPlaying ? moment.time : nil
+            last = turns ? moment.time : nil
         }
     }
 }

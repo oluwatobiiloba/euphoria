@@ -17,6 +17,8 @@ final class Surfaces: @unchecked Sendable {
         var display: Int?
         /// macOS keeps one of these ready for the screen saver, next to the one on the desktop, or uses that one.
         var isForScreenSaver = false
+        /// The lock screen is above every window, also the app's.
+        var isLocked = false
         var scene: PlayerScene?
         var removal: DispatchWorkItem?
         var still: (picture: IOSurface, taken: Date)?
@@ -33,6 +35,7 @@ final class Surfaces: @unchecked Sendable {
     private var frame = 0
     private var lastFrame = Date.distantPast
     private var clock: (timer: DispatchSourceTimer, interval: TimeInterval)?
+    private var pulse: AppPulse?
 
     /// macOS often lets go of a wallpaper and asks for it again a moment later. Waiting avoids a black flash.
     private let removalDelay: TimeInterval = 15
@@ -89,7 +92,9 @@ final class Surfaces: @unchecked Sendable {
                 return reply(nil)
             }
             if let still = surface.still, still.taken.timeIntervalSinceNow > -1 { return reply(still.picture) }
-            let picture = scene.snapshot()
+            var picture: IOSurface?
+            // Parts that the app draws otherwise are brought up to date and into sight for this.
+            commit { picture = scene.snapshot(at: Moment(state, levels: levels, artwork: artwork)) }
             surfaces[id]?.still = picture.map { ($0, .now) }
             reply(picture)
         }
@@ -115,9 +120,12 @@ final class Surfaces: @unchecked Sendable {
 
     private func apply(_ request: SurfaceRequest) {
         guard var surface = surfaces[request.id] else { return }
-        let size = request.size ?? surface.size, scale = request.scale ?? surface.scale
+        let size = request.size ?? surface.size, scale = request.scale ?? surface.scale, wasLocked = surface.isLocked
         if let activity = request.activity { surface.isActive = activity == "active" }
-        if let mode = request.mode { surface.isForScreenSaver = mode == "idle" }
+        if let mode = request.mode {
+            surface.isForScreenSaver = mode == "idle"
+            surface.isLocked = mode == "locked"
+        }
         surface.display = request.display ?? surface.display
         let isNew = surface.scene?.look != surface.look(in: state) || size != surface.size || scale != surface.scale
         surface.size = size
@@ -125,9 +133,9 @@ final class Surfaces: @unchecked Sendable {
         surfaces[request.id] = surface
         if isNew {
             buildScene(request.id)
-        } else if let scene = surface.scene, scene.isScreenSaver != surface.isForScreenSaver {
+        } else if let scene = surface.scene, scene.isScreenSaver != surface.isForScreenSaver || wasLocked != surface.isLocked {
             scene.isScreenSaver = surface.isForScreenSaver
-            drawFrame()
+            drawFrame() // on a lock screen the parts are the wallpaper's again
         }
         keepTime()
     }
@@ -138,11 +146,12 @@ final class Surfaces: @unchecked Sendable {
         guard let scene = PlayerScene(look: surface.look(in: state), size: surface.size, scale: surface.scale) else { return log.error("could not build the scene") }
         let old = surface.scene
         scene.isScreenSaver = surface.isForScreenSaver
+        scene.hidesParts = isDrawnByApp(surface)
         surfaces[id]?.scene = scene
         surfaces[id]?.still = nil
         commit {
             surface.stage.frame = CGRect(origin: .zero, size: surface.size)
-            scene.show(Moment(state.playback, levels: levels, artwork: artwork))
+            scene.show(Moment(state, levels: levels, artwork: artwork))
             surface.stage.addSublayer(scene.root)
             guard old != nil else { return }
             let fade = CABasicAnimation(keyPath: "opacity")
@@ -159,33 +168,47 @@ final class Surfaces: @unchecked Sendable {
         surface.isActive && surface.display.map { state.unseen?.contains($0) != true } ?? true
     }
 
+    /// Whether the app draws the player's parts over this surface itself, where each frame costs a third, so that only
+    /// the photograph is left here. The app has to say so and show signs of life, and this has to be the desktop: its
+    /// window isn't over a lock screen or a screen saver.
+    private func isDrawnByApp(_ surface: Surface) -> Bool {
+        guard !surface.isForScreenSaver, !surface.isLocked, !state.isScreenSaverOn, let display = surface.display, state.drawnByApp?.contains(display) == true else { return false }
+        if pulse == nil { pulse = AppPulse() }
+        return pulse?.isAlive() == true
+    }
+
     /// When something other than the time has changed, it is drawn `everywhere`, so that nothing old comes into sight.
     private func drawFrame(everywhere: Bool = true) {
         let now = Date.now
         levels.follow(sound.sound(for: state, at: now), after: now.timeIntervalSince(lastFrame))
         lastFrame = now
-        let moment = Moment(state.playback, levels: levels, artwork: artwork, at: now)
+        let moment = Moment(state, levels: levels, artwork: artwork, at: now)
         // A screen saver nobody is looking at only needs to stay roughly right.
         frame += 1
         let includesScreenSaver = state.isScreenSaverOn || frame % 10 == 0 || (clock?.interval ?? 1) > 0.1
         commit {
+            for surface in surfaces.values { surface.scene?.hidesParts = isDrawnByApp(surface) }
             for surface in surfaces.values where (everywhere ? surface.isActive : isSeen(surface)) && (includesScreenSaver || !surface.isForScreenSaver) { surface.scene?.show(moment) }
         }
     }
 
     /// Draws 30 times a second while something turns or moves with the sound, or 20 times to save power. Draws about 3
     /// times while only the time and title change, and not at all while the music is paused or nobody can see it. A fire
-    /// burns whether there is music or not. Everything moves in the same frame: it is the redrawing of the screen that
-    /// costs power, however little of it has changed.
+    /// burns whether there is music or not, until it dies down. Everything moves in the same frame: it is the redrawing
+    /// of the screen that costs power, however little of it has changed, and the cost rises with every frame a second.
+    ///
+    /// In Low Power Mode what moves fast stands still, and the slow pace is enough. Where the app draws the parts
+    /// itself, nothing changes here at all.
     private func keepTime() {
         let ready = surfaces.values.filter(isSeen), visible = ready.filter { state.isScreenSaverOn || !$0.isForScreenSaver }
-        let isPlaying = state.playback.isPlaying, frame = 1 / (state.savesPower == true ? 20.0 : 30)
+        let isPlaying = state.playback.isPlaying, moves = isPlaying && !state.isResting, frame = 1 / (state.savesPower == true ? 20.0 : 30)
         var interval: TimeInterval?
         if visible.contains(where: { $0.scene?.neverRests == true }) { interval = frame }
-        else if isPlaying, visible.contains(where: { $0.scene?.turns == true }) { interval = frame }
-        else if visible.contains(where: { $0.scene?.followsSound == true }), isPlaying || !levels.isSilent { interval = frame }
+        else if moves, visible.contains(where: { $0.scene?.turns == true }) { interval = frame }
+        else if visible.contains(where: { $0.scene?.followsSound == true }), moves || !levels.isSilent { interval = frame }
         else if visible.contains(where: { $0.scene?.isWandering == true }) { interval = 1.0 / 20 }
-        else if ready.contains(where: { isPlaying || $0.scene?.neverRests == true }) { interval = Moment.stepDuration }
+        else if ready.contains(where: { isPlaying && $0.scene?.hidesParts != true || $0.scene?.neverRests == true }) { interval = Moment.stepDuration }
+        else if surfaces.values.contains(where: { $0.scene?.hidesParts == true }) { interval = AppPulse.interval } // only to notice if the app goes
         guard interval != clock?.interval else { return }
         clock?.timer.cancel()
         clock = nil
@@ -194,7 +217,7 @@ final class Surfaces: @unchecked Sendable {
         timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(Int(interval * 100))) // a tenth, as Apple advises
         timer.setEventHandler { [self] in
             drawFrame(everywhere: false)
-            if !state.playback.isPlaying { keepTime() } // until everything has come to rest
+            keepTime() // what moves may have come to rest, or been taken over by the app, or handed back
         }
         clock = (timer, interval)
         timer.resume()

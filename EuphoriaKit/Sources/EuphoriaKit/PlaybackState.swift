@@ -57,6 +57,14 @@ public struct SharedState: Codable, Equatable, Sendable {
     public var savesPower: Bool?
     /// The displays where nobody can see the player, by the same numbers as `displays`. Nothing has to move there.
     public var unseen: Set<Int>?
+    /// Whether what moves fast stands still, because the Mac is in Low Power Mode. Title, time and progress go on.
+    public var rests: Bool?
+    /// Whether a fire has died down: there has been no music for a while, and the Mac is short of power.
+    public var fireIsDown: Bool?
+    /// The displays where the app draws the player's parts itself, in a window over the wallpaper, where a frame costs
+    /// a third of what it costs in a wallpaper. The wallpaper only shows the photograph there, and changes nothing,
+    /// while the app shows signs of life (see `AppPulse`).
+    public var drawnByApp: Set<Int>?
 
     public init(playback: PlaybackState = .nothing, look: Look = Look()) {
         self.playback = playback
@@ -70,6 +78,11 @@ public struct SharedState: Codable, Equatable, Sendable {
         if forScreenSaver, let screenSaver { look.player = screenSaver }
         return look
     }
+
+    /// Whether the fast parts stand still now. A screen saver always moves.
+    public var isResting: Bool { rests == true && !isScreenSaverOn }
+    /// Whether a fire shows only its embers now.
+    public var isFireDown: Bool { (fireIsDown == true || rests == true) && !isScreenSaverOn }
 
     public static let changed = "com.novacaneapp.Euphoria.state-changed"
 

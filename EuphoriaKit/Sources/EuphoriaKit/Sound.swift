@@ -138,6 +138,39 @@ public final class SharedSound: @unchecked Sendable { // one writes, others read
     }
 }
 
+/// A sign of life from the app, which the wallpaper needs while the app draws a player's parts for it: if the app
+/// is gone, the wallpaper has to draw them again. Both have the same small file in memory, so nothing is sent.
+public final class AppPulse: @unchecked Sendable { // one writes, others read
+    private let stamp: UnsafeMutablePointer<Double>
+
+    public static let file = SharedState.folder.appending(path: "pulse")
+    /// The app beats at least this often while it draws for the wallpaper, in seconds.
+    public static let interval = 8.0
+
+    /// Nil if the file isn't there, or can't be used.
+    public init?(_ file: URL = file, writes: Bool = false) {
+        // The app may beat before it has ever written its state.
+        if writes { try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true) }
+        let size = MemoryLayout<Double>.size, descriptor = open(file.path, writes ? O_RDWR | O_CREAT : O_RDONLY, 0o600)
+        guard descriptor >= 0 else { return nil }
+        defer { close(descriptor) }
+        if writes, ftruncate(descriptor, off_t(size)) != 0 { return nil }
+        var information = stat()
+        guard fstat(descriptor, &information) == 0, information.st_size >= size, // reading past the end would crash
+              let memory = mmap(nil, size, writes ? PROT_READ | PROT_WRITE : PROT_READ, MAP_SHARED, descriptor, 0), memory != MAP_FAILED else { return nil }
+        stamp = memory.bindMemory(to: Double.self, capacity: 1)
+    }
+
+    deinit { munmap(stamp, MemoryLayout<Double>.size) }
+
+    public func beat(at date: Date = .now) { stamp.pointee = date.timeIntervalSinceReferenceDate }
+
+    /// Whether the app has beaten lately.
+    public func isAlive(at date: Date = .now) -> Bool {
+        abs(date.timeIntervalSinceReferenceDate - stamp.pointee) < Self.interval * 1.5
+    }
+}
+
 /// What the meters show, for the app's preview and the wallpaper.
 public struct SoundSource {
     private var shared: SharedSound?
@@ -146,7 +179,7 @@ public struct SoundSource {
 
     /// The real sound if the app hears it or knows it by heart, and a made-up beat otherwise.
     public mutating func sound(for state: SharedState, at date: Date = .now) -> Sound {
-        guard state.playback.isPlaying else { return .silence }
+        guard state.playback.isPlaying, !state.isResting else { return .silence }
         if state.hasRealSound == true {
             if shared == nil { shared = SharedSound() }
             if let sound = shared?.read(at: date) { return sound }
