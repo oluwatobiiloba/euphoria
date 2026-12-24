@@ -3,21 +3,21 @@
   <channel>
     <title>Euphoria</title>
     <item>
-      <title>Euphoria 0.4.2</title>
-      <pubDate>Thu, 24 Dec 2026 01:08:04 +0000</pubDate>
-      <sparkle:version>13</sparkle:version>
-      <sparkle:shortVersionString>0.4.2</sparkle:shortVersionString>
+      <title>Euphoria 0.4.3</title>
+      <pubDate>Thu, 24 Dec 2026 09:27:11 +0000</pubDate>
+      <sparkle:version>14</sparkle:version>
+      <sparkle:shortVersionString>0.4.3</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
       <description><![CDATA[
         <ul>
-          <li>Uses less power while music plays, most of all with the Cassette, Boombox, Hi-Fi and Radiogram, whose record or reels used to turn at the display's full rate.</li>
-          <li>Meters, records and the fire move a little less often on the battery, in Low Power Mode, or when your Mac is hot.</li>
-          <li>While windows cover the whole player, nothing moves, and Euphoria only listens to the music if it is still learning the song.</li>
-          <li>The players' buttons stay in place when the Dock changes size slightly. Before, a click at that moment could be lost.</li>
+          <li>Uses less power again while music plays, with every player. On the desktop Euphoria now draws the players' moving parts itself, in a window of its own just above the wallpaper, which is far less work for macOS than changing a wallpaper. Nothing looks different. This is on macOS 27; on macOS 26 the wallpaper draws everything, as before.</li>
+          <li>In Low Power Mode, meters, records, reels and speakers stand still. Titles, times and progress carry on.</li>
+          <li>The Fireside Radio's fire dies down to its embers a few minutes after the music stops, if your Mac is on its battery or in Low Power Mode. It flares up again with the next song.</li>
+          <li>While windows cover everything on a player that moves fast, only its titles and times go on, even if the rest of it can be seen.</li>
         </ul>
         <p>Your desktop goes dark for a few seconds while the new wallpaper loads.</p>
       ]]></description>
-      <enclosure url="https://github.com/oluwatobiiloba/euphoria/releases/download/v0.4.2/Euphoria-0.4.2.dmg" type="application/octet-stream" sparkle:edSignature="gwlvg0s8UQaFBrKM0RXTwTnVd0lBJTO2KW+jHH3JE5rKAVIHl+e1YhvYS1dnLtfpS4p4dpY1yRAFlIZBZIXJDA==" length="112179011" />
+      <enclosure url="https://github.com/oluwatobiiloba/euphoria/releases/download/v0.4.3/Euphoria-0.4.3.dmg" type="application/octet-stream" sparkle:edSignature="hwYmVthRlOa0sCaT7Jp/jEP3N6Z+UlNJEz7Mxgrlf92S+JaeJxV66D0CZJFPfEU659cOnqWbCeZx4cwQ9COwDA==" length="112200510" />
     </item>
   </channel>
 </rss>
