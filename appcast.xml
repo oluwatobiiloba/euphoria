@@ -3,20 +3,21 @@
   <channel>
     <title>Euphoria</title>
     <item>
-      <title>Euphoria 0.4.1</title>
-      <pubDate>Wed, 23 Dec 2026 17:47:53 +0000</pubDate>
-      <sparkle:version>11</sparkle:version>
-      <sparkle:shortVersionString>0.4.1</sparkle:shortVersionString>
+      <title>Euphoria 0.4.2</title>
+      <pubDate>Thu, 24 Dec 2026 01:08:04 +0000</pubDate>
+      <sparkle:version>13</sparkle:version>
+      <sparkle:shortVersionString>0.4.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
       <description><![CDATA[
         <ul>
-          <li>Choose your first player, and its finish, when you open Euphoria for the first time.</li>
-          <li>Players sit properly in your own pictures. A player now brings its own table and puts your picture behind it, so any picture works.</li>
-          <li>Experimental: players can stand on the furniture in your picture. Euphoria finds a table or a cabinet, works out how large each player has to be, and minds what stands there already. If it isn't sure, it asks you to click a place, and you can always choose another, drag the player and size it. All of this happens on your Mac. On macOS 26 the player stands right where you click.</li>
+          <li>Uses less power while music plays, most of all with the Cassette, Boombox, Hi-Fi and Radiogram, whose record or reels used to turn at the display's full rate.</li>
+          <li>Meters, records and the fire move a little less often on the battery, in Low Power Mode, or when your Mac is hot.</li>
+          <li>While windows cover the whole player, nothing moves, and Euphoria only listens to the music if it is still learning the song.</li>
+          <li>The players' buttons stay in place when the Dock changes size slightly. Before, a click at that moment could be lost.</li>
         </ul>
         <p>Your desktop goes dark for a few seconds while the new wallpaper loads.</p>
       ]]></description>
-      <enclosure url="https://github.com/oluwatobiiloba/euphoria/releases/download/v0.4.1/Euphoria-0.4.1.dmg" type="application/octet-stream" sparkle:edSignature="wUEtRWfCIdBJpnDY6aFV+hCLgU9YpdPVPGXdEv6AfsU8ZSntGTRgcq71ukcHJOfSVXgxznH3wrFwvoGkKfbeCQ==" length="112158192" />
+      <enclosure url="https://github.com/oluwatobiiloba/euphoria/releases/download/v0.4.2/Euphoria-0.4.2.dmg" type="application/octet-stream" sparkle:edSignature="gwlvg0s8UQaFBrKM0RXTwTnVd0lBJTO2KW+jHH3JE5rKAVIHl+e1YhvYS1dnLtfpS4p4dpY1yRAFlIZBZIXJDA==" length="112179011" />
     </item>
   </channel>
 </rss>
