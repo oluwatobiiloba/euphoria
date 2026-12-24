@@ -1,5 +1,12 @@
 # Changes
 
+## 0.4.3
+
+- Uses less power again while music plays, with every player. On the desktop Euphoria now draws the players' moving parts itself, in a window of its own just above the wallpaper, which is far less work for macOS than changing a wallpaper. Nothing looks different. This is on macOS 27; on macOS 26 the wallpaper draws everything, as before.
+- In Low Power Mode, meters, records, reels and speakers stand still. Titles, times and progress carry on.
+- The Fireside Radio's fire dies down to its embers a few minutes after the music stops, if your Mac is on its battery or in Low Power Mode. It flares up again with the next song.
+- While windows cover everything on a player that moves fast, only its titles and times go on, even if the rest of it can be seen.
+
 ## 0.4.2
 
 - Uses less power while music plays, most of all with the Cassette, Boombox, Hi-Fi and Radiogram, whose record or reels used to turn at the display's full rate.
