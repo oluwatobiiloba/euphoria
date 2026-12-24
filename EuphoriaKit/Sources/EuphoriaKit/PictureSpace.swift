@@ -5,6 +5,8 @@ import CoreGraphics
 /// lands on the button in the picture.
 public enum PictureSpace {
     public static let bounds = CGRect(x: -120, y: -60, width: 1040, height: 660)
+    /// The part that holds everything on a player that moves.
+    public static let player = CGRect(x: 0, y: 0, width: 800, height: 600)
 
     /// Parts that sit in front of or behind the player's face scale about this point,
     /// because the photographs were rendered with a shifted lens.

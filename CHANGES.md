@@ -1,5 +1,11 @@
 # Changes
 
+## 0.4.2
+
+- Uses less power while music plays, most of all with the Cassette, Boombox, Hi-Fi and Radiogram, whose record or reels used to turn at the display's full rate.
+- Meters, records and the fire move a little less often on the battery, in Low Power Mode, or when your Mac is hot.
+- While windows cover the whole player, nothing moves, and Euphoria only listens to the music if it is still learning the song.
+
 ## 0.4.1
 
 - Choose your first player, and its finish, when you open Euphoria for the first time.

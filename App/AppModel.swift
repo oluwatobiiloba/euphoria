@@ -251,6 +251,9 @@ final class AppModel {
     private var lastMusicArtwork: (picture: Data, album: String)?
     private var isLocked = false
     private var windows: [ControlWindow] = []
+    private var sights: [SightWindow] = []
+    @ObservationIgnored private var hiding: Task<Void, Never>?
+    @ObservationIgnored private lazy var power = PowerWatch { [weak self] in self?.followPower() }
     private let lockScreen = LockScreenSpace()
 
     private var isReading = false
@@ -359,6 +362,8 @@ final class AppModel {
         state.isScreenSaverOn = false
         state.look.light = light ?? .outside()
         state.hasRealSound = followsRealSound
+        state.savesPower = power.savesPower
+        state.unseen = nil
         publish()
         Task { await WallpaperRegistration.registerIfNeeded() }
         // A Focus may have begun or ended while Euphoria was closed.
@@ -370,6 +375,7 @@ final class AppModel {
         listen(to: .default, NSApplication.willTerminateNotification.rawValue) {
             $0.state.playback = .nothing
             $0.state.isScreenSaverOn = true // nobody will say when it starts, so it has to be drawn as if it had
+            $0.state.unseen = nil
             $0.publish()
             $0.tidying?.cancel()
             $0.desktopItems.setHidden(false)
@@ -384,8 +390,8 @@ final class AppModel {
             listen(to: .default, moment.rawValue) { $0.loginItem = SMAppService.mainApp.status }
         }
         let workspace = NSWorkspace.shared.notificationCenter
-        listen(to: workspace, NSWorkspace.screensDidSleepNotification.rawValue) { $0.areScreensAsleep = true; $0.followSound() }
-        listen(to: workspace, NSWorkspace.screensDidWakeNotification.rawValue) { $0.areScreensAsleep = false; $0.followSound() }
+        listen(to: workspace, NSWorkspace.screensDidSleepNotification.rawValue) { $0.areScreensAsleep = true; $0.followSight(); $0.followSound() }
+        listen(to: workspace, NSWorkspace.screensDidWakeNotification.rawValue) { $0.areScreensAsleep = false; $0.followSight(); $0.followSound() }
         observeSystemNotification(WallpaperPresence.changed) { [weak self] in self?.followWallpaper() }
         tidyDesktop()
         for app in MusicApp.allCases { listen(to: system, app.notification) { model in Task { await model.refresh() } } }
@@ -397,7 +403,8 @@ final class AppModel {
                 // macOS may have written down the choice only after showing it.
                 if isWallpaperShowing != WallpaperPresence.isOnDesktop { followWallpaper() }
                 // Track changes arrive as notifications. This catches the rest, such as seeking inside the app.
-                try? await Task.sleep(for: .seconds(state.playback.isPlaying ? 3 : 8))
+                let isWatched = state.playback.isPlaying && isWallpaperShowing && !unseenDisplays.isSuperset(of: sights.compactMap(\.display))
+                try? await Task.sleep(for: .seconds(isWatched ? 3 : 8), tolerance: .seconds(1))
             }
         }
     }
@@ -615,20 +622,20 @@ final class AppModel {
 
     // MARK: The real sound
 
-    /// Listens only while it can be seen: music plays, the wallpaper is showing, and its player has something that
-    /// moves with the sound.
+    /// Listens only while music plays, the wallpaper is showing, and its player has something that moves with the sound.
     private func followSound() {
         guard followsRealSound || sound != nil else { return }
         let app = macApp ?? source?.rawValue
-        let isSeen = isWallpaperShowing && !areScreensAsleep && NSScreen.screens.contains {
-            state.look(on: $0.displayNumber, forScreenSaver: state.isScreenSaverOn).player.followsSound
+        let moving = !isWallpaperShowing || areScreensAsleep ? [] : NSScreen.screens.map(\.displayNumber).filter {
+            state.look(on: $0, forScreenSaver: state.isScreenSaverOn).player.followsSound
         }
-        guard followsRealSound, isSeen, state.playback.isPlaying, let app, let track else {
+        guard followsRealSound, !moving.isEmpty, state.playback.isPlaying, let app, let track else {
             sound?.follow(nil)
             return
         }
+        let isSeen = moving.contains { display in display.map { state.unseen?.contains($0) != true } ?? true }
         if sound == nil { sound = SoundFollower { [weak self] in self?.hearing = $0 } }
-        sound?.follow(.init(app: app, name: track, isMusic: MacSong.musicApps.contains(app), playback: state.playback))
+        sound?.follow(.init(app: app, name: track, isMusic: MacSong.musicApps.contains(app), playback: state.playback), isSeen: isSeen)
     }
 
     // MARK: Icons and widgets
@@ -650,7 +657,9 @@ final class AppModel {
     /// On a locked Mac the screen saver stays behind the password field, and its player can be used.
     private func setScreenSaver(isOn: Bool) {
         state.isScreenSaverOn = isOn
+        if isOn { state.unseen = nil }
         publish()
+        followSight()
         if let own = state.screenSaver, displays.contains(where: { state.look(on: $0.number, forScreenSaver: false).player != own }) { placeControls() }
     }
 
@@ -662,6 +671,42 @@ final class AppModel {
         if state.playback != old { followSound() }
     }
 
+    // MARK: Saving power
+
+    private func followPower() {
+        state.savesPower = power.savesPower
+        log.notice("saves power: \(self.power.savesPower, privacy: .public)")
+        publish()
+    }
+
+    /// Tells the wallpaper on which displays nobody can see the player. It has to be out of sight for a moment, so that
+    /// it doesn't stop and start while windows are moved. When it comes back, it moves again at once.
+    private func followSight() {
+        hiding?.cancel()
+        let unseen = unseenDisplays, soFar = state.unseen ?? []
+        if !soFar.isSubset(of: unseen) { setUnseen(soFar.intersection(unseen)) }
+        guard !unseen.isSubset(of: soFar) else { return }
+        hiding = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.7))
+            if !Task.isCancelled, let self { setUnseen(unseenDisplays) }
+        }
+    }
+
+    /// The lock screen and the screen saver are above every window, so nothing covers the player there.
+    private var unseenDisplays: Set<Int> {
+        if areScreensAsleep { return Set(sights.compactMap(\.display)) }
+        return isLocked || state.isScreenSaverOn ? [] : Set(sights.filter { !$0.isSeen }.compactMap(\.display))
+    }
+
+    private func setUnseen(_ displays: Set<Int>) {
+        guard displays != state.unseen ?? [] else { return }
+        if !(state.unseen ?? []).isSubset(of: displays) { Task { await refresh() } } // it was asked less often meanwhile
+        state.unseen = displays.isEmpty ? nil : displays
+        log.notice("displays where the player can't be seen: \(displays.count, privacy: .public)")
+        publish()
+        followSound()
+    }
+
     private func publish() {
         do { try state.write() } catch { log.error("could not save the state: \(error, privacy: .public)") }
     }
@@ -669,11 +714,17 @@ final class AppModel {
     /// Puts an invisible window over each control, on every screen, while the wallpaper is showing.
     private func placeControls() {
         for window in windows { window.close() }
+        for window in sights { window.close() }
         windows = []
+        sights = []
+        defer { followSight() }
         followSound()
         guard isWallpaperShowing else { return }
         for screen in NSScreen.screens {
             let look = state.look(on: screen.displayNumber, forScreenSaver: state.isScreenSaverOn), player = look.player, placement = look.placement()
+            let sight = SightWindow(placement: placement, on: screen) { [weak self] in self?.followSight() }
+            sight.orderFrontRegardless()
+            sights.append(sight)
             for control in player.controls { // later ones go on top: the jog player's button is inside its wheel
                 let window = ControlWindow(control, placement: placement, on: screen) { [weak self] in self?.handle($0, on: control, of: player) }
                 window.orderFrontRegardless()
