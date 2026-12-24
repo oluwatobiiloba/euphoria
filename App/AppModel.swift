@@ -252,6 +252,8 @@ final class AppModel {
     private var isLocked = false
     private var windows: [ControlWindow] = []
     private var sights: [SightWindow] = []
+    /// Where the displays were when the controls were placed.
+    private var places: [Place] = []
     @ObservationIgnored private var hiding: Task<Void, Never>?
     @ObservationIgnored private lazy var power = PowerWatch { [weak self] in self?.followPower() }
     private let lockScreen = LockScreenSpace()
@@ -344,7 +346,20 @@ final class AppModel {
         if let player = self[playerIn: now.part] { choose(player) }
     }
 
+    /// macOS also sends its notice when nothing about the displays has changed that matters here, such as how bright
+    /// they can get, and that can be several times a minute. Placing the controls again would lose a click on one.
+    private func checkDisplays() {
+        if places != NSScreen.screens.map(Place.init) { followDisplays() }
+    }
+
+    private struct Place: Equatable {
+        let number: Int?, frame: CGRect, scale: CGFloat
+
+        init(_ screen: NSScreen) { (number, frame, scale) = (screen.displayNumber, screen.frame, screen.backingScaleFactor) }
+    }
+
     private func followDisplays() {
+        places = NSScreen.screens.map(Place.init)
         displays = NSScreen.screens.compactMap { screen in
             guard let number = screen.displayNumber, let id = CGDisplayCreateUUIDFromDisplayID(UInt32(number))?.takeRetainedValue() else { return nil }
             return Display(id: CFUUIDCreateString(nil, id) as String, number: number, name: screen.localizedName)
@@ -370,7 +385,7 @@ final class AppModel {
         Task { focusPlayer = try? await PlayerDuringFocus.current.player?.player }
         mac = MacNowPlaying { [weak self] in Task { await self?.refresh() } }
         listen(to: .default, NSApplication.didFinishLaunchingNotification.rawValue) { $0.followDisplays() }
-        listen(to: .default, NSApplication.didChangeScreenParametersNotification.rawValue) { $0.followDisplays() }
+        listen(to: .default, NSApplication.didChangeScreenParametersNotification.rawValue) { $0.checkDisplays() }
         // Nothing moves the wallpaper on without the app, so it shouldn't look as if it were still playing.
         listen(to: .default, NSApplication.willTerminateNotification.rawValue) {
             $0.state.playback = .nothing
