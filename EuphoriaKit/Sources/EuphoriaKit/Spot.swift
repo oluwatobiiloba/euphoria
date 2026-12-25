@@ -133,8 +133,9 @@ func greyscale(_ picture: CGImage, width: Int, height: Int) -> [UInt8]? {
 }
 
 extension Player {
-    /// Whether it can stand on something in a picture. The fireside radio brings its mantelpiece and the fire under it.
-    public var canChangeTables: Bool { self != .hearth }
+    /// Whether it can stand on something in a picture. The fireside radio brings its mantelpiece and the fire under it,
+    /// and the mainframe stands on the floor, taller than its photograph.
+    public var canChangeTables: Bool { self != .hearth && self != .reel }
 
     /// Whether something lies next to it that can be left out.
     var hasExtras: Bool { [.phone, .tape, .trans].contains(self) }

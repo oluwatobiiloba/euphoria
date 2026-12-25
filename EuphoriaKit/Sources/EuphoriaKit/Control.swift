@@ -83,6 +83,10 @@ extension Player {
             return [Control(.seek, 299, 199, 202, 42, depth: 0.08), .knob(.volumeKnob, 298, 268, 19, depth: -0.14), .knob(.positionKnob, 502, 268, 19, depth: -0.14),
                     Control(.previous, 328, 257, 38, 22, radius: 4, depth: -0.09), Control(.playPause, 372, 257, 56, 22, radius: 4, depth: -0.09),
                     Control(.next, 434, 257, 38, 22, radius: 4, depth: -0.09)]
+        case .reel:
+            let keys: [Control.Kind] = [.previous, .playPause, .next, .jump(0), .volumeDown, .volumeUp]
+            return [.seekBar(284, 509.3, 230, 2.4, depth: -0.035)]
+                + keys.enumerated().map { Control($1, 315.5 + CGFloat($0) * 26, 115.3, 21, 15.8, radius: 2.2, depth: 0.39) }
         case .torch:
             return [Control(.seek, 420, 267, 230, 46, depth: -0.05), .knob(.volumeKnob, 627, 418, 21, depth: -0.22),
                     .knob(.previous, 457, 360, 28, depth: -0.16), .knob(.playPause, 535, 360, 37, depth: -0.16), .knob(.next, 613, 360, 28, depth: -0.16)]

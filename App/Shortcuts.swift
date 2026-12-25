@@ -4,12 +4,12 @@ import EuphoriaKit
 /// What Euphoria offers to Shortcuts, Siri and Focus. macOS opens Euphoria for these if it isn't running.
 /// The names are written out again because macOS reads them from the app without running it.
 enum PlayerChoice: String, AppEnum {
-    case phone, dial, tape, radio, boom, hifi, hearth, torch, trans, tele, gram
+    case phone, dial, tape, radio, boom, hifi, hearth, reel, torch, trans, tele, gram
 
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Player"
     static let caseDisplayRepresentations: [PlayerChoice: DisplayRepresentation] = [
         .phone: "Phone", .dial: "Jog Player", .tape: "Cassette", .radio: "Radio", .boom: "Boombox", .hifi: "Hi-Fi",
-        .hearth: "Fireside Radio", .torch: "Torch Radio", .trans: "Transistor", .tele: "Parlour TV", .gram: "Radiogram",
+        .hearth: "Fireside Radio", .reel: "Mainframe", .torch: "Torch Radio", .trans: "Transistor", .tele: "Parlour TV", .gram: "Radiogram",
     ]
 
     var player: Player? { Player(rawValue: rawValue) }

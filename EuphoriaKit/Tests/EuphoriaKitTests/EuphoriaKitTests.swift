@@ -172,7 +172,10 @@ import Testing
         let placed = try #require(Backdrop.place(photo, of: look, on: name, in: folder))
         let wall = colour(placed, -110, -50)
         #expect(wall.greenComponent > 0.9 && wall.blueComponent < 0.1)
-        for (x, y) in [(-110.0, 590.0), (400, 590), (910, 590)] + player.controls.filter({ $0.kind == .playPause }).map({ ($0.area.midX, $0.area.minY + 6) }) {
+        // The mainframe has no table: it stands on the floor, and the picture shows on both sides of it.
+        let ground = colour(placed, -110, 590)
+        if player == .reel { #expect(ground.blueComponent > 0.8 && ground.greenComponent < 0.1) }
+        for (x, y) in (player == .reel ? [(400.0, 590.0)] : [(-110.0, 590.0), (400, 590), (910, 590)]) + player.controls.filter({ $0.kind == .playPause }).map({ ($0.area.midX, $0.area.minY + 6) }) {
             let before = colour(photo, x, y), after = colour(placed, x, y)
             #expect(abs(before.redComponent - after.redComponent) < 0.06 && abs(before.greenComponent - after.greenComponent) < 0.06 && abs(before.blueComponent - after.blueComponent) < 0.06, "\(x), \(y)")
         }
@@ -584,7 +587,7 @@ import Testing
             for finish in player.finishes.indices {
                 for light in Light.allCases { #expect(PlayerScene.picture(for: Look(player: player, finish: finish, light: light)) != nil) }
             }
-            for part in ["mask", "shadow", "table"] where player != .hearth || part == "mask" { #expect(PlayerScene.picture(named: "\(player.rawValue)-\(part)") != nil) }
+            for part in ["mask", "shadow", "table"] where player.canChangeTables || part == "mask" { #expect(PlayerScene.picture(named: "\(player.rawValue)-\(part)") != nil) }
         }
     }
 
@@ -642,7 +645,7 @@ import Testing
         for layer in layers(of: scene.root) {
             for animation in (layer.animationKeys() ?? []).compactMap(layer.animation) { #expect(animation.duration < 5 && animation.repeatCount == 0) }
         }
-        #expect(scene.turns == [.tape, .boom, .hifi, .gram].contains(player))
+        #expect(scene.turns == [.tape, .boom, .hifi, .gram, .reel].contains(player))
     }
 
     /// The reels turn while music plays, and carry on from where they stopped.
@@ -660,6 +663,21 @@ import Testing
         #expect(quarter.allSatisfy { abs(atan2($0.m12, $0.m11) - .pi / 2) < 1e-6 })
         #expect(isSame(quarter, show(isPlaying: false, at: 1)) && isSame(quarter, show(isPlaying: false, at: 50)))
         #expect(isSame(quarter, show(isPlaying: true, at: 90)) && !isSame(quarter, show(isPlaying: true, at: 90.6)))
+    }
+
+    /// Each of the Mainframe's lamps follows its own part of the sound, from the bass up.
+    @Test func theMainframesLampsFollowTheSound() throws {
+        let scene = try #require(PlayerScene(look: Look(player: .reel, finish: 0), size: CGSize(width: 900, height: 591), scale: 1))
+        func brightness(of band: Int) -> [Float] {
+            var levels = Levels(), track = Self.track, bands = [Double](repeating: 0, count: Sound.bandCount)
+            bands[band] = 1
+            track.isPlaying = true
+            for _ in 0..<60 { levels.follow(Sound(bands: bands, thump: 0)) }
+            scene.show(Moment(track, levels: levels, artwork: Artwork.image(for: track), at: track.measuredAt))
+            return layers(of: scene.root).map(\.opacity)
+        }
+        let bass = brightness(of: 1), treble = brightness(of: 13)
+        #expect(zip(bass, treble).filter { $0 > $1 + 0.5 }.count == 1 && zip(bass, treble).filter { $1 > $0 + 0.5 }.count == 1)
     }
 
     /// The app watches this part of the screen to know whether anyone can see the player.
@@ -725,7 +743,7 @@ import Testing
         context.setFillColor(hex(0x0000ff)); context.fill(CGRect(x: 0, y: 0, width: 300, height: 150))
         let artwork = context.makeImage()!, size = CGSize(width: 1800, height: 1182)
         // A column through each player's artwork, from its top to its bottom.
-        let places: [(Player, CGFloat, ClosedRange<CGFloat>)] = [(.phone, 400, 90...168), (.dial, 285, 200...320), (.tape, 300, 150...178), (.radio, 300, -15...85), (.boom, 328, 275...300), (.hifi, 350, 45...200), (.hearth, 175, 135...250),
+        let places: [(Player, CGFloat, ClosedRange<CGFloat>)] = [(.phone, 400, 90...168), (.dial, 285, 200...320), (.tape, 300, 150...178), (.radio, 300, -15...85), (.boom, 328, 275...300), (.hifi, 350, 45...200), (.hearth, 175, 135...250), (.reel, 246, 295...373),
                                                              (.torch, 780, -20...80), (.trans, 780, -20...80), (.tele, 240, 150...235), (.gram, 250, 10...145)]
         for (player, x, ys) in places {
             let scene = try #require(PlayerScene(look: Look(player: player, finish: 0), size: size, scale: 1))

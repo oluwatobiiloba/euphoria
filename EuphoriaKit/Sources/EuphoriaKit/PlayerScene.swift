@@ -220,13 +220,13 @@ extension PlayerScene {
         }
     }
 
-    /// A light that swells with the bass while music plays.
-    func pulse(_ rect: CGRect, depth: CGFloat, _ draw: (Pen) -> Void) {
+    /// A light that swells with the bass while music plays, or with another part of the sound.
+    func pulse(_ rect: CGRect, depth: CGFloat, follows level: @escaping (Levels) -> Double = \.thump, _ draw: (Pen) -> Void) {
         let light = layer(rect, depth, .screen, draw)
         hasSoundParts = true
         addFast(light)
         updates.append { moment in
-            let level = Float(moment.levels.thump)
+            let level = Float(level(moment.levels))
             light.opacity = level < 0.004 ? 0 : 0.3 + 0.7 * level // 0 once the sound has died away
         }
     }
@@ -401,6 +401,30 @@ extension PlayerScene {
                 pen.image(moment.artwork, in: Pen.box(x, y, radius), radius: radius)
                 pen.circle(x, y, 14, hex(0xffffff, 0.85))
                 pen.circle(x, y, 2.4, hex(0x111111))
+                pen.context.setBlendMode(.multiply) // the light in the room
+                pen.circle(x, y, radius, tint)
+            }
+        }
+        turnWithMusic(disc)
+    }
+
+    /// A round paper label that shows the artwork and turns while music plays. What it turns on shows through `hole`.
+    func label(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, hole: CGFloat, depth: CGFloat) {
+        let frame = Pen.box(x, y, radius).applying(PictureSpace.transform(atDepth: depth)), disc = CALayer()
+        // The paper above the hole, which nothing else is in.
+        let tint = averageColour(of: CGRect(x: x - radius * 0.5, y: y - radius * 0.85, width: radius, height: radius * 0.5).applying(PictureSpace.transform(atDepth: depth)))
+        disc.frame = frame
+        disc.cornerRadius = frame.width / 2 // nothing is cut off by this: it says that the part is round
+        addFast(disc)
+        var shown: String?
+        updates.append { [unowned self] moment in
+            guard moment.track != shown else { return }
+            shown = moment.track
+            disc.contents = bitmap(frame, depth, nil) { pen in
+                pen.context.addEllipse(in: Pen.box(x, y, radius))
+                pen.context.addEllipse(in: Pen.box(x, y, hole))
+                pen.context.clip(using: .evenOdd)
+                pen.image(moment.artwork, in: Pen.box(x, y, radius))
                 pen.context.setBlendMode(.multiply) // the light in the room
                 pen.circle(x, y, radius, tint)
             }

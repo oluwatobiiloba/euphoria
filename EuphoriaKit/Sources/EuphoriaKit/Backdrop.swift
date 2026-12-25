@@ -79,8 +79,8 @@ public enum Backdrop {
                 let all = upright(PictureSpace.bounds.applying(spot?.placement ?? .identity))
                 if let spot {
                     context.draw(picture, in: upright(spot.picture))
-                } else if let distant = distant(picture) {
-                    context.draw(distant, in: upright(wall))
+                } else if let distant = distant(picture, filling: look.player.backdrop) {
+                    context.draw(distant, in: upright(look.player.backdrop))
                 }
                 context.setBlendMode(.multiply)
                 if let light = look.light.onBackdrop {
@@ -130,12 +130,9 @@ public enum Backdrop {
         }
     }
 
-    /// What can be seen behind a player on its own table, and a little more. The tables end 371 down.
-    private static let wall = CGRect(x: PictureSpace.bounds.minX, y: PictureSpace.bounds.minY, width: PictureSpace.bounds.width, height: 520)
-
     /// The part of a picture that goes on the wall, as much out of focus as the players' own walls are. This is done
     /// without Core Image, which would use Metal: see `PlayerScene`.
-    private static func distant(_ picture: CGImage) -> CGImage? {
+    private static func distant(_ picture: CGImage, filling wall: CGRect) -> CGImage? {
         let width = 1560, height = Int(CGFloat(width) * wall.height / wall.width)
         guard let sharp = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB, bitmapInfo: pixelLayout),
               let soft = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB, bitmapInfo: pixelLayout) else { return nil }
@@ -146,6 +143,15 @@ public enum Backdrop {
         var to = vImage_Buffer(data: soft.data, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: soft.bytesPerRow)
         guard vImageTentConvolve_ARGB8888(&from, &to, nil, 0, 0, 23, 23, nil, vImage_Flags(kvImageEdgeExtend)) == kvImageNoError else { return sharp.makeImage() }
         return soft.makeImage()
+    }
+}
+
+private extension Player {
+    /// What can be seen behind it on its own table, and a little more. The tables end 371 down. The mainframe has no
+    /// table: it stands on the floor, and the picture shows on both sides of it all the way down.
+    var backdrop: CGRect {
+        let all = PictureSpace.bounds
+        return self == .reel ? all : CGRect(x: all.minX, y: all.minY, width: all.width, height: 520)
     }
 }
 

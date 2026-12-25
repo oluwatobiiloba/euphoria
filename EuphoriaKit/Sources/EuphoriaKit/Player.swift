@@ -1,9 +1,9 @@
 import CoreGraphics
 import Foundation
 
-/// Six classics, a radio over a fire, and four players from an African childhood. The raw values name their pictures.
+/// Six classics, a radio over a fire, a mainframe's tape unit, and four players from an African childhood. The raw values name their pictures.
 public enum Player: String, CaseIterable, Codable, Identifiable, Sendable {
-    case phone, dial, tape, radio, boom, hifi, hearth
+    case phone, dial, tape, radio, boom, hifi, hearth, reel
     case torch, trans, tele, gram
 
     public static let africanChildhood: [Player] = [.torch, .trans, .tele, .gram]
@@ -20,6 +20,7 @@ public enum Player: String, CaseIterable, Codable, Identifiable, Sendable {
         case .boom: "Boombox"
         case .hifi: "Hi-Fi"
         case .hearth: "Fireside Radio"
+        case .reel: "Mainframe"
         case .torch: "Torch Radio"
         case .trans: "Transistor"
         case .tele: "Parlour TV"
@@ -30,7 +31,7 @@ public enum Player: String, CaseIterable, Codable, Identifiable, Sendable {
     /// Whether it has meters, speakers or lights that move with the sound.
     public var followsSound: Bool {
         switch self {
-        case .boom, .hifi, .hearth, .torch, .tele, .gram: true
+        case .boom, .hifi, .hearth, .reel, .torch, .tele, .gram: true
         case .phone, .dial, .tape, .radio, .trans: false
         }
     }
@@ -44,6 +45,7 @@ public enum Player: String, CaseIterable, Codable, Identifiable, Sendable {
         case .boom: ["Silver", "Red", "Black", "Sky"]
         case .hifi: ["Teak", "Walnut", "White Ash", "Black"]
         case .hearth: ["Walnut", "Cherry", "Oak", "Ebony"]
+        case .reel: ["Pebble", "Blue", "Red", "Mustard"]
         case .torch: ["Red", "Blue", "Black", "Mustard"]
         case .trans: ["Tan", "Dark Brown", "Oxblood", "Olive"]
         case .tele: ["Charcoal", "Wood", "Maroon", "Cream"]

@@ -12,6 +12,7 @@ extension PlayerScene {
         case .boom: boombox()
         case .hifi: hiFi()
         case .hearth: firesideRadio()
+        case .reel: mainframe()
         case .torch: torchRadio()
         case .trans: transistor()
         case .tele: parlourTelevision()
@@ -164,6 +165,44 @@ extension PlayerScene {
         }
         knob(.volumeKnob, 298, 268, 12, depth: -0.17) { $0.knobMark(298, 268, 9.5, 6, width: 1.8) }
         knob(.positionKnob, 502, 268, 12, depth: -0.17) { $0.knobMark(502, 268, 9.5, 6, width: 1.8) }
+    }
+
+    private func mainframe() {
+        // The artwork is the label of the left-hand reel. On the right the hub turns, with its three-cornered nut.
+        label(246, 334, 50, hole: 12, depth: 0.172)
+        reel(538, 334, 37, depth: 0.145)
+        // The first lamp is on while music plays. The others follow the sound, from the bass up.
+        let lamps: [(CGFloat, UInt32)] = [(326, 0xfff3d0), (352, 0x4dffe0), (378, 0xff6a4a), (404, 0x4dffe0), (430, 0xff6a4a), (456, 0xff4a3a)]
+        for (index, (x, colour)) in lamps.enumerated() {
+            let face = CGRect(x: x - 10.5, y: 68, width: 21, height: 16), around = face.insetBy(dx: -8, dy: -8)
+            let lit: (Pen) -> Void = { pen in
+                pen.glow(in: around, radius: 10, [(0, hex(colour, 0.5)), (1, hex(colour, 0))])
+                pen.fill(face, radius: 2.4, hex(colour, 0.8))
+            }
+            if index == 0 { lamp(around, depth: 0.44, lit) } else { pulse(around, depth: 0.44, follows: { $0.bands[index * 3 - 2] }, lit) }
+        }
+        let play = CGRect(x: 341.5, y: 115.3, width: 21, height: 15.8)
+        lamp(play.insetBy(dx: -7, dy: -7), depth: 0.39) { pen in
+            pen.glow(in: play.insetBy(dx: -7, dy: -7), radius: 9, [(0, hex(0x5dff9a, 0.45)), (1, hex(0x5dff9a, 0))])
+            pen.fill(play, radius: 2.2, hex(0x5dff9a, 0.5))
+        }
+        pulse(Pen.box(267, 70, 34), depth: 0.45) { pen in // the jewel
+            pen.glow(in: Pen.box(267, 70, 34), radius: 34, [(0, hex(0xffd0b0)), (0.3, hex(0xff3a1a)), (0.56, hex(0xff2000, 0.5)), (1, hex(0xff2000, 0))])
+        }
+        // Minutes on the two dark wheels of the counter, seconds on the two light ones. White paint is only as bright as the room.
+        let paint: UInt32 = [.day: 0xf2efe6, .dusk: 0xd6b596, .night: 0x8f7d63][look.light] ?? 0xf2efe6
+        display(CGRect(x: 500, y: 62, width: 48, height: 25), depth: 0.462, key: { [$0.elapsed] }) { pen, now in
+            let whole = max(0, Int(now.position)), digits = [whole / 600 % 10, whole / 60 % 10, whole % 60 / 10, whole % 10]
+            for (index, digit) in digits.enumerated() {
+                pen.text("\(digit)", 507 + CGFloat(index) * 11, 80.2, 15, .printBold, index < 2 ? hex(paint) : hex(0x17171a), .centre)
+            }
+        }
+        // The card in its holder, as a line printer would fill it in.
+        display(CGRect(x: 282, y: 475, width: 234, height: 33), depth: -0.034, key: { [$0.title(26), $0.artist(34)] }) { pen, now in
+            pen.text(now.title(26), 285, 492, 21, .display, hex(0x1f2126))
+            pen.text(now.artist(34), 285, 505.5, 15, .display, hex(0x1f2126, 0.75))
+        }
+        bar(CGRect(x: 284, y: 509.3, width: 230, height: 2.4).applying(PictureSpace.transform(atDepth: -0.035)), hex(0xd4312c))
     }
 
     private func torchRadio() {

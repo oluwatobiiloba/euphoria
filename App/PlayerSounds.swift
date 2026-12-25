@@ -38,13 +38,14 @@ enum Sound: Hashable {
 
     static func of(_ control: Control.Kind, on player: Player, wasPlaying: Bool) -> [Sound] {
         let press: Sound = switch player {
-        case .tape, .boom, .radio, .trans, .hearth, .gram: .key
+        case .tape, .boom, .radio, .trans, .hearth, .gram, .reel: .key
         case .phone, .dial, .hifi, .torch, .tele: .button
         }
         switch (control, player) {
+        case (.jump, .reel): return [.key, .wind] // its reset key winds the tape back
         case (.jump(let share), _): return [.tone(Int((share * 10).rounded()))]
         case (.playPause, .gram): return [.key, wasPlaying ? .needleUp : .needleDown]
-        case (.next, .tape), (.previous, .tape), (.next, .boom), (.previous, .boom): return [.key, .wind]
+        case (.next, .tape), (.previous, .tape), (.next, .boom), (.previous, .boom), (.next, .reel), (.previous, .reel): return [.key, .wind]
         case (.next, .radio), (.previous, .radio), (.next, .trans), (.previous, .trans), (.next, .hearth), (.previous, .hearth): return [.key, .station]
         case (.positionKnob, .radio), (.positionKnob, .trans), (.positionKnob, .hearth): return [.station]
         case (.playPause, _), (.next, _), (.previous, _), (.volumeUp, _), (.volumeDown, _): return [press]

@@ -53,7 +53,7 @@ pictures, make the website's again:
 
 ## How it fits together
 
-- `EuphoriaKit/` is shared: the eleven players and their controls, how they are drawn, and the state file.
+- `EuphoriaKit/` is shared: the twelve players and their controls, how they are drawn, and the state file.
 - `Wallpaper/` is the wallpaper extension. macOS runs it, and it draws what the state file says.
 - `WallpaperHost/` is a small app that only holds the extension, inside Euphoria.app. macOS registers an app's
   extensions afresh each time the app opens, which stops a wallpaper that is showing.
@@ -76,10 +76,10 @@ pictures, make the website's again:
   After `npm install` there, this renders a red torch radio in daylight, with sample music on its displays:
   `node drive.mjs out 8990 '1200&view=player&demo=1&tiles=3' 90 '[["parlour","day","torch",0]]'`
   Add `&crop=290,550,250,415` to render only that part of the picture, for a close look.
-  `all.sh <folder>` renders every finish and light of ten players, their outlines (alone, with their tables, and without
+  `all.sh <folder>` renders every finish and light of eleven players, their outlines (alone, with their tables, and without
   what lies next to them) and their shadows, and
   `pictures.sh <folder> <Resources/Players>` turns them into the kit's pictures. The app icon is `view=icon`.
-  The eleventh, the radio over the fire, is `hearth.sh`: photographs, and a simulated fire filmed in each light.
+  The twelfth, the radio over the fire, is `hearth.sh`: photographs, and a simulated fire filmed in each light.
   It needs `assets.py` first, which downloads the photo scans it is made of.
 
 Tests: `cd EuphoriaKit && swift test`. To look at every player: `SNAPSHOTS=/some/folder swift test`.
