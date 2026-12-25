@@ -4,7 +4,7 @@ Classic music players as a live Mac wallpaper, on the desktop, on the lock scree
 follow Spotify, Apple Music, music sent to the Mac over AirPlay and anything else that plays, such as a browser,
 and their buttons and knobs work.
 
-Needs macOS 26 or later. Versions 0.3 to 0.4.3 have been tested on macOS 27, and 0.2.1 also on macOS 26, in a
+Needs macOS 26 or later. Versions 0.3 to 0.5.0 have been tested on macOS 27, and 0.2.1 also on macOS 26, in a
 virtual Mac. Euphoria uses private macOS interfaces for the wallpaper and for controls on the lock
 screen, so a macOS update can break it, and it can't go in the Mac App Store.
 
@@ -12,7 +12,7 @@ screen, so a macOS update can break it, and it can't go in the Mac App Store.
 
 This is a beta, tested on one Mac and one virtual Mac so far. It needs an Apple silicon Mac.
 
-1. **[Download Euphoria](https://github.com/oluwatobiiloba/euphoria/releases/download/v0.4.3/Euphoria-0.4.3.dmg)** and open the file.
+1. **[Download Euphoria](https://github.com/oluwatobiiloba/euphoria/releases/download/v0.5.0/Euphoria-0.5.0.dmg)** and open the file.
 2. Drag Euphoria into Applications, then open it from there.
 3. Follow the welcome window: choose **Euphoria** in System Settings > Wallpaper, and allow it to control your
    music app. After that, Euphoria is in the menu bar, and
