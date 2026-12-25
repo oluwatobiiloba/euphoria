@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "id": "dial",
+  "name": "Jog Player",
+  "author": "Novacane",
+  "version": 1,
+  "finishes": ["Coral", "Cream", "Mint", "Navy"],
+  "sounds": {"press": "button"},
+  "standsOnFurniture": true,
+  "buttons": [
+    {"does": "seek", "area": [196, 378, 150, 23]},
+    {"does": "positionKnob", "round": [545, 292, 104], "depth": -0.18},
+    {"does": "playPause", "area": [503, 250, 84, 84], "radius": 42, "depth": -0.2},
+    {"does": "previous", "area": [411, 186, 46, 32], "radius": 16, "depth": -0.1},
+    {"does": "next", "area": [411, 360, 46, 32], "radius": 16, "depth": -0.1}
+  ],
+  "parts": [
+    {"type": "display", "frame": [179, 187, 212, 212], "blend": "screen", "draw": [{"clip": [179, 187, 212, 212], "radius": 27, "draw": [{"cover": [179, 187, 212, 212]}, {"gradient": [179, 290, 212, 109], "stops": [[0, "#000000@0"], [1, "#000000@0.85"]]}, {"fill": [196, 388, 150, 3], "radius": 1.5, "colour": "#777777"}]}]},
+    {"type": "display", "frame": [194, 340, 194, 44], "draw": [{"text": "{title:18}", "at": [196, 360], "size": 21, "font": "printBold", "colour": "#ffffff"}, {"text": "{artist:26}", "at": [196, 379], "size": 15, "font": "print", "colour": "#e9e2da"}]},
+    {"type": "bar", "frame": [196, 388, 150, 3], "colour": "#ffffff"},
+    {"type": "knob", "turns": "position", "at": [545, 292, 84], "depth": -0.18, "draw": [{"glow": [538.5, 209.5, 13, 13], "radius": 6.5, "centre": 0.35, "stops": [[0, "#0b0908"], [0.7, "#3b3734"], [1, "#f4efe8"]]}]}
+  ]
+}

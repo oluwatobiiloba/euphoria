@@ -50,10 +50,11 @@ private struct PlayerPage: View {
                 NovacaneLogo()
             }
             MoveFirst()
-            tiles(Player.classics)
-            VStack(alignment: .leading, spacing: 8) {
-                Text("An African Childhood").font(.headline)
-                tiles(Player.africanChildhood)
+            ForEach(Player.grouped(Player.builtIn), id: \.title) { title, players in
+                VStack(alignment: .leading, spacing: 8) {
+                    if let title { Text(title).font(.headline) }
+                    tiles(players)
+                }
             }
             HStack {
                 if hasPlayer {
@@ -112,7 +113,7 @@ private struct PlayerPage: View {
     }
 
     private func draw() async {
-        for player in Player.allCases {
+        for player in Player.builtIn {
             let look = look(of: player)
             guard pictures[player]?.look != look, !Task.isCancelled else { continue }
             if let image = await Self.picture(of: look, playing: model.state.playback) { pictures[player] = (look, image) }

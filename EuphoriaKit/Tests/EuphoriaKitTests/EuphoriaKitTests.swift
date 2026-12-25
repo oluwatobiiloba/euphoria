@@ -15,7 +15,7 @@ import Testing
 }
 
 @Suite struct ControlTests {
-    @Test(arguments: Player.allCases) func everyPlayerCanPlaySkipAndSeek(player: Player) {
+    @Test(arguments: everyPlayer) func everyPlayerCanPlaySkipAndSeek(player: Player) {
         let controls = player.controls, kinds = controls.map(\.kind)
         #expect(kinds.contains(.playPause) && kinds.contains(.next) && kinds.contains(.previous))
         #expect(kinds.contains(.seek) || kinds.contains(.positionKnob) || kinds == Player.tape.controls.map(\.kind))
@@ -165,17 +165,17 @@ import Testing
     }
 
     /// In front of a picture, a player keeps everything but its wall.
-    @Test(arguments: Player.allCases) func aPlayerBringsItsTable(player: Player) throws {
+    @Test(arguments: everyPlayer) func aPlayerBringsItsTable(player: Player) throws {
         let (folder, name) = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let look = Look(player: player, finish: 0, background: name), photo = try #require(PlayerScene.picture(for: look))
         let placed = try #require(Backdrop.place(photo, of: look, on: name, in: folder))
         let wall = colour(placed, -110, -50)
         #expect(wall.greenComponent > 0.9 && wall.blueComponent < 0.1)
-        // The mainframe has no table: it stands on the floor, and the picture shows on both sides of it.
-        let ground = colour(placed, -110, 590)
-        if player == .reel { #expect(ground.blueComponent > 0.8 && ground.greenComponent < 0.1) }
-        for (x, y) in (player == .reel ? [(400.0, 590.0)] : [(-110.0, 590.0), (400, 590), (910, 590)]) + player.controls.filter({ $0.kind == .playPause }).map({ ($0.area.midX, $0.area.minY + 6) }) {
+        // What stands on the floor has no table, and the picture shows on both sides of it.
+        let ground = colour(placed, -110, 590), isOnFloor = player.source.file.standsOnFloor == true
+        if isOnFloor { #expect(ground.blueComponent > 0.8 && ground.greenComponent < 0.1) }
+        for (x, y) in (isOnFloor ? [(400.0, 590.0)] : [(-110.0, 590.0), (400, 590), (910, 590)]) + player.controls.filter({ $0.kind == .playPause }).map({ ($0.area.midX, $0.area.minY + 6) }) {
             let before = colour(photo, x, y), after = colour(placed, x, y)
             #expect(abs(before.redComponent - after.redComponent) < 0.06 && abs(before.greenComponent - after.greenComponent) < 0.06 && abs(before.blueComponent - after.blueComponent) < 0.06, "\(x), \(y)")
         }
@@ -183,7 +183,7 @@ import Testing
 
     private static let size = CGSize(width: 1536, height: 1024)
 
-    @Test(arguments: Player.allCases) func onFurnitureOnlyThePlayerIsKept(player: Player) throws {
+    @Test(arguments: everyPlayer) func onFurnitureOnlyThePlayerIsKept(player: Player) throws {
         let (folder, name) = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let spot = Spot.byHand(player, at: CGPoint(x: 0.5, y: 0.9), in: Self.size), look = Look(player: player, finish: 0, background: name, stand: Stand([player: spot])), photo = try #require(PlayerScene.picture(for: look))
@@ -216,7 +216,7 @@ import Testing
     }
 
     /// The invisible windows that take the clicks are put where `placement` says. The buttons, and all that moves, must be drawn there.
-    @Test(arguments: Player.allCases.filter(\.canChangeTables)) func theButtonsAreWhereTheClicksGo(player: Player) throws {
+    @Test(arguments: everyPlayer.filter(\.canChangeTables)) func theButtonsAreWhereTheClicksGo(player: Player) throws {
         let (folder, name) = try makeFolder(), size = CGSize(width: 1800, height: 1182)
         defer { try? FileManager.default.removeItem(at: folder) }
         let look = Look(player: player, finish: 0, background: name, stand: Stand([player: .byHand(player, at: CGPoint(x: 0.4, y: 0.8), in: Self.size)])), placement = look.placement(in: folder)
@@ -319,7 +319,7 @@ import Testing
     }
 
     /// Every player is between the ends, near the edge, and in the picture.
-    @Test(arguments: Player.allCases.filter(\.canChangeTables)) func playersStandOnTheEdge(player: Player) throws {
+    @Test(arguments: everyPlayer.filter(\.canChangeTables)) func playersStandOnTheEdge(player: Player) throws {
         let furniture = try #require(Furniture(cabinet())), spot = try #require(furniture.spot(for: player, in: Self.size)), place = area(player, spot)
         #expect(place.minX > 0.2 && place.maxX < 0.8 && place.minY > 0 && abs(place.midX - 0.5) < 0.02)
         #expect(place.maxY > 0.54 && place.maxY < 0.61, "\(place.maxY)")
@@ -369,7 +369,7 @@ import Testing
     }
 
     /// Wherever someone clicks and whatever the shape of the picture, it fills the screen and the player is on it.
-    @Test(arguments: Player.allCases.filter(\.canChangeTables)) func everySpotIsOnTheScreen(player: Player) {
+    @Test(arguments: everyPlayer.filter(\.canChangeTables)) func everySpotIsOnTheScreen(player: Player) {
         for size in [CGSize(width: 2560, height: 1440), CGSize(width: 1000, height: 1000), CGSize(width: 900, height: 1600), CGSize(width: 5000, height: 1000)] {
             for x in [0, 0.3, 1] { for y in [0, 0.5, 1] { for width in [0, 0.2, 1] {
                 let spot = Spot.byHand(player, at: CGPoint(x: x, y: y), width: width, in: size)
@@ -390,9 +390,9 @@ import Testing
     }
 
     /// Without what lies next to them they are narrower, and otherwise the same.
-    @Test(arguments: Player.allCases.filter(\.hasExtras)) func canLeaveOutWhatLiesNextToThem(player: Player) {
+    @Test(arguments: everyPlayer.filter(\.hasExtras)) func canLeaveOutWhatLiesNextToThem(player: Player) {
         let whole = Body.of(player, isAlone: false), alone = Body.of(player, isAlone: true)
-        #expect(alone.frame.width < whole.frame.width - 20 && alone.frame.maxY <= whole.frame.maxY + 1 && PlayerScene.picture(named: player.shadow(isAlone: true)) != nil)
+        #expect(alone.frame.width < whole.frame.width - 20 && alone.frame.maxY <= whole.frame.maxY + 1 && player.source.picture(player.shadow(isAlone: true)) != nil)
         #expect(alone.cells.indices.count { alone.cells[$0] && !whole.cells[$0] } < 400)
     }
 
@@ -569,7 +569,7 @@ import Testing
     }
 
     @Test func onlyListensForPlayersThatMove() throws {
-        for player in Player.allCases {
+        for player in everyPlayer {
             let scene = try #require(PlayerScene(look: Look(player: player, finish: 0), size: CGSize(width: 800, height: 500), scale: 1))
             #expect(scene.followsSound == player.followsSound, "\(player)")
         }
@@ -583,18 +583,18 @@ import Testing
     static let track = PlaybackState(title: "Late Bus Home", artist: "Paper Lanterns", duration: 84, isPlaying: false, position: 26, volume: 0.7)
 
     @Test func everyPictureIsThere() {
-        for player in Player.allCases {
+        for player in everyPlayer {
             for finish in player.finishes.indices {
                 for light in Light.allCases { #expect(PlayerScene.picture(for: Look(player: player, finish: finish, light: light)) != nil) }
             }
-            for part in ["mask", "shadow", "table"] where player.canChangeTables || part == "mask" { #expect(PlayerScene.picture(named: "\(player.rawValue)-\(part)") != nil) }
+            for part in ["mask", "shadow", "table"] where player.canChangeTables || part == "mask" { #expect(player.source.picture(part) != nil) }
         }
     }
 
     /// The fire comes round again without a break, whatever the time, and moves without music.
     @Test(arguments: Light.allCases) func theFireBurns(light: Light) throws {
-        let film = try #require(Film.named("hearth-fire-\(light.rawValue)"))
-        #expect(film.count == 240 && film === Film.named("hearth-fire-\(light.rawValue)"))
+        let film = try #require(Film.named("fire-\(light.rawValue)", of: Player.hearth.source))
+        #expect(film.count == 240 && film === Film.named("fire-\(light.rawValue)", of: Player.hearth.source))
         func brightness(_ time: TimeInterval) throws -> [Int] {
             let frame = try #require(film.frame(at: time))
             CVPixelBufferLockBaseAddress(frame, .readOnly)
@@ -613,7 +613,7 @@ import Testing
         #expect(try #require(PlayerScene(look: Look(player: .hearth, light: light), size: CGSize(width: 900, height: 591), scale: 1)).neverRests)
     }
 
-    @Test(arguments: Player.allCases) func draws(player: Player) throws {
+    @Test(arguments: everyPlayer) func draws(player: Player) throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "euphoria-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let background = try ProcessInfo.processInfo.environment["BACKGROUND"].map { try Backdrop.save(URL(filePath: $0), to: folder) }
@@ -637,7 +637,7 @@ import Testing
 
     /// The window server runs animations at the display's full rate, which costs more power than everything else here
     /// together. Only short fades may be animations.
-    @Test(arguments: Player.allCases) func nothingAnimatesForLong(player: Player) throws {
+    @Test(arguments: everyPlayer) func nothingAnimatesForLong(player: Player) throws {
         let scene = try #require(PlayerScene(look: Look(player: player, finish: 0), size: CGSize(width: 900, height: 591), scale: 1))
         var track = Self.track
         track.isPlaying = true
@@ -645,7 +645,7 @@ import Testing
         for layer in layers(of: scene.root) {
             for animation in (layer.animationKeys() ?? []).compactMap(layer.animation) { #expect(animation.duration < 5 && animation.repeatCount == 0) }
         }
-        #expect(scene.turns == [.tape, .boom, .hifi, .gram, .reel].contains(player))
+        #expect(scene.turns == [.tape, .boom, .hifi, .gram, mainframe].contains(player))
     }
 
     /// The reels turn while music plays, and carry on from where they stopped.
@@ -666,8 +666,8 @@ import Testing
     }
 
     /// Each of the Mainframe's lamps follows its own part of the sound, from the bass up.
-    @Test func theMainframesLampsFollowTheSound() throws {
-        let scene = try #require(PlayerScene(look: Look(player: .reel, finish: 0), size: CGSize(width: 900, height: 591), scale: 1))
+    @Test(.enabled(if: everyPlayer.contains(mainframe))) func theMainframesLampsFollowTheSound() throws {
+        let scene = try #require(PlayerScene(look: Look(player: mainframe, finish: 0), size: CGSize(width: 900, height: 591), scale: 1))
         func brightness(of band: Int) -> [Float] {
             var levels = Levels(), track = Self.track, bands = [Double](repeating: 0, count: Sound.bandCount)
             bands[band] = 1
@@ -681,7 +681,7 @@ import Testing
     }
 
     /// The app watches this part of the screen to know whether anyone can see the player.
-    @Test(arguments: Player.allCases) func everythingThatMovesIsWhereTheAppWatches(player: Player) throws {
+    @Test(arguments: everyPlayer) func everythingThatMovesIsWhereTheAppWatches(player: Player) throws {
         let size = CGSize(width: 1800, height: 1169), scene = try #require(PlayerScene(look: Look(player: player, finish: 0), size: size, scale: 1))
         var track = Self.track, levels = Levels(), before: [ObjectIdentifier: [AnyHashable]] = [:]
         track.isPlaying = true
@@ -700,7 +700,7 @@ import Testing
     }
 
     /// While music plays the screen saver looks like the desktop. In silence, a pool of light lies on it.
-    @Test(arguments: Player.allCases) func theScreenSaverHasWanderingLight(player: Player) throws {
+    @Test(arguments: everyPlayer) func theScreenSaverHasWanderingLight(player: Player) throws {
         let size = CGSize(width: 900, height: 591), scene = try #require(PlayerScene(look: Look(player: player, finish: 0), size: size, scale: 1))
         let middle = Date(timeIntervalSinceReferenceDate: 31 * 19 * 1_400_000) // when the light passes the middle of the screen
         func brightness(isScreenSaver: Bool, isPlaying: Bool) throws -> (middle: Double, corner: Double) {
@@ -743,9 +743,9 @@ import Testing
         context.setFillColor(hex(0x0000ff)); context.fill(CGRect(x: 0, y: 0, width: 300, height: 150))
         let artwork = context.makeImage()!, size = CGSize(width: 1800, height: 1182)
         // A column through each player's artwork, from its top to its bottom.
-        let places: [(Player, CGFloat, ClosedRange<CGFloat>)] = [(.phone, 400, 90...168), (.dial, 285, 200...320), (.tape, 300, 150...178), (.radio, 300, -15...85), (.boom, 328, 275...300), (.hifi, 350, 45...200), (.hearth, 175, 135...250), (.reel, 246, 295...373),
+        let places: [(Player, CGFloat, ClosedRange<CGFloat>)] = [(.phone, 400, 90...168), (.dial, 285, 200...320), (.tape, 300, 150...178), (.radio, 300, -15...85), (.boom, 328, 275...300), (.hifi, 350, 45...200), (.hearth, 175, 135...250), (mainframe, 246, 295...373),
                                                              (.torch, 780, -20...80), (.trans, 780, -20...80), (.tele, 240, 150...235), (.gram, 250, 10...145)]
-        for (player, x, ys) in places {
+        for (player, x, ys) in places where everyPlayer.contains(player) {
             let scene = try #require(PlayerScene(look: Look(player: player, finish: 0), size: size, scale: 1))
             scene.show(Moment(Self.track, levels: Levels(), artwork: artwork))
             let bitmap = NSBitmapImageRep(ciImage: CIImage(ioSurface: try #require(scene.snapshot())))
@@ -778,7 +778,7 @@ import Testing
 
     /// The six used to share one room. Compares the top corners, where there is only wall.
     @Test func noTwoPlayersShareARoom() throws {
-        let players = Player.allCases.filter { !Player.africanChildhood.contains($0) }, size = CGSize(width: 900, height: 591)
+        let players = everyPlayer.filter { $0.collection == nil }, size = CGSize(width: 900, height: 591)
         let walls = try players.map { player in
             let scene = try #require(PlayerScene(look: Look(player: player, finish: 0), size: size, scale: 1))
             scene.show(Moment(Self.track, levels: Levels(), artwork: Artwork.image(for: Self.track)))
@@ -811,12 +811,12 @@ struct PlayerPictureTests {
     /// The welcome window shows these to choose a player by.
     @Test func everyPlayerHasASmallPicture() throws {
         var seen: Set<Data> = []
-        for player in Player.allCases {
+        for player in everyPlayer {
             let picture = try #require(PlayerScene.still(of: Look(player: player, finish: 0), playing: .nothing, size: CGSize(width: 134, height: 84), scale: 2))
             #expect(picture.width == 268 && picture.height == 168)
             seen.insert(try #require(picture.dataProvider?.data) as Data)
         }
-        #expect(seen.count == Player.allCases.count)
+        #expect(seen.count == everyPlayer.count)
     }
 }
 
@@ -846,7 +846,7 @@ extension SceneTests { @Suite struct PowerTests {
     private func isSame(_ a: [CATransform3D], _ b: [CATransform3D]) -> Bool { a.count == b.count && zip(a, b).allSatisfy(CATransform3DEqualToTransform) }
 
     /// The app's window of parts, over a wallpaper that only shows the photograph, looks like the wallpaper drawing it all.
-    @Test(arguments: Player.allCases) func thePartsFitOverThePhotograph(player: Player) throws {
+    @Test(arguments: everyPlayer) func thePartsFitOverThePhotograph(player: Player) throws {
         for light in [Light.day, .night] {
             let look = Look(player: player, finish: 1, light: light)
             let whole = try #require(PlayerScene(look: look, size: Self.size, scale: 1)), photograph = try #require(PlayerScene(look: look, size: Self.size, scale: 1))
@@ -890,7 +890,7 @@ extension SceneTests { @Suite struct PowerTests {
     }
 
     /// The app watches these places to know whether anyone can see a part that needs many frames a second.
-    @Test(arguments: Player.allCases) func knowsWhereItsFastPartsAre(player: Player) throws {
+    @Test(arguments: everyPlayer) func knowsWhereItsFastPartsAre(player: Player) throws {
         let size = CGSize(width: 1800, height: 1169), look = Look(player: player, finish: 0)
         let scene = try #require(PlayerScene(look: look, size: size, scale: 1, drawing: .parts)), whole = try #require(PlayerScene(look: look, size: size, scale: 1))
         #expect(scene.fastAreas == whole.fastAreas)

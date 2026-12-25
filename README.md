@@ -34,6 +34,15 @@ When the song comes back, it listens until it has found its place, usually withi
 The outlines are in `~/Library/Application Support/Euphoria/Heard`, under names that don't show the song. Turning
 the switch off deletes them.
 
+## Scenes
+
+Each player and its room is a scene. **Scenes…** in the menu shows those you have and a gallery of new ones, which come
+without a new version of Euphoria. Euphoria asks for the gallery's list when you open that window and at no other time,
+from GitHub, and sends nothing about you. A scene only describes a player: it holds pictures and no code, and Euphoria
+only takes those from the gallery that its makers signed. Added scenes are in
+`~/Library/Application Support/Euphoria/Scenes`. The gallery is a repository of its own,
+[euphoria-scenes](https://github.com/oluwatobiiloba/euphoria-scenes), and `Tools/scenes.md` says how to make a scene.
+
 ## Build
 
     brew install xcodegen
@@ -53,7 +62,9 @@ pictures, make the website's again:
 
 ## How it fits together
 
-- `EuphoriaKit/` is shared: the twelve players and their controls, how they are drawn, and the state file.
+- `EuphoriaKit/` is shared: the eleven players inside Euphoria, how scenes are read, checked and drawn, and the state file.
+  What a player looks like and what its buttons do is all in its scene's file, `Resources/Players/<player>.json`.
+- `Tools/scene.sh` checks a scene, packs it, and adds it to the gallery, signed with a key of its own.
 - `Wallpaper/` is the wallpaper extension. macOS runs it, and it draws what the state file says.
 - `WallpaperHost/` is a small app that only holds the extension, inside Euphoria.app. macOS registers an app's
   extensions afresh each time the app opens, which stops a wallpaper that is showing.
@@ -79,7 +90,8 @@ pictures, make the website's again:
   `all.sh <folder>` renders every finish and light of eleven players, their outlines (alone, with their tables, and without
   what lies next to them) and their shadows, and
   `pictures.sh <folder> <Resources/Players>` turns them into the kit's pictures. The app icon is `view=icon`.
-  The twelfth, the radio over the fire, is `hearth.sh`: photographs, and a simulated fire filmed in each light.
+  With a player's name at the end, `pictures.sh` makes those of one scene for the gallery, such as the Mainframe's (`reel`).
+  The radio over the fire is `hearth.sh`: photographs, and a simulated fire filmed in each light.
   It needs `assets.py` first, which downloads the photo scans it is made of.
 
-Tests: `cd EuphoriaKit && swift test`. To look at every player: `SNAPSHOTS=/some/folder swift test`.
+Tests: `cd EuphoriaKit && swift test`, with `SCENES=<folder of scenes>` in front to put those through the same tests. To look at every player: `SNAPSHOTS=/some/folder swift test`.

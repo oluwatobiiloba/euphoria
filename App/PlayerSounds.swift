@@ -36,20 +36,28 @@ enum Sound: Hashable {
     /// A number key on a phone.
     case tone(Int)
 
+    /// What the player's scene says its buttons sound like.
     static func of(_ control: Control.Kind, on player: Player, wasPlaying: Bool) -> [Sound] {
-        let press: Sound = switch player {
-        case .tape, .boom, .radio, .trans, .hearth, .gram, .reel: .key
-        case .phone, .dial, .hifi, .torch, .tele: .button
+        guard let sounds = player.sounds else { return [] }
+        func noises(_ own: [SceneFile.Sounds.Noise]?) -> [Sound] { (own ?? [sounds.press]).map(Sound.init) }
+        switch control {
+        case .playPause: return noises(wasPlaying ? sounds.pause : sounds.play)
+        case .next, .previous: return noises(sounds.skip)
+        case .volumeUp, .volumeDown: return noises(nil)
+        case .jump(let share): return sounds.jump.map { $0.map(Sound.init) } ?? [.tone(Int((share * 10).rounded()))]
+        case .positionKnob: return (sounds.tune ?? []).map(Sound.init)
+        case .seek, .volumeKnob: return []
         }
-        switch (control, player) {
-        case (.jump, .reel): return [.key, .wind] // its reset key winds the tape back
-        case (.jump(let share), _): return [.tone(Int((share * 10).rounded()))]
-        case (.playPause, .gram): return [.key, wasPlaying ? .needleUp : .needleDown]
-        case (.next, .tape), (.previous, .tape), (.next, .boom), (.previous, .boom), (.next, .reel), (.previous, .reel): return [.key, .wind]
-        case (.next, .radio), (.previous, .radio), (.next, .trans), (.previous, .trans), (.next, .hearth), (.previous, .hearth): return [.key, .station]
-        case (.positionKnob, .radio), (.positionKnob, .trans), (.positionKnob, .hearth): return [.station]
-        case (.playPause, _), (.next, _), (.previous, _), (.volumeUp, _), (.volumeDown, _): return [press]
-        case (.seek, _), (.volumeKnob, _), (.positionKnob, _): return []
+    }
+
+    private init(_ noise: SceneFile.Sounds.Noise) {
+        self = switch noise {
+        case .key: .key
+        case .button: .button
+        case .wind: .wind
+        case .station: .station
+        case .needleDown: .needleDown
+        case .needleUp: .needleUp
         }
     }
 

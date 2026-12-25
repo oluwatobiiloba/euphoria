@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "id": "torch",
+  "name": "Torch Radio",
+  "author": "Novacane",
+  "version": 1,
+  "collection": "An African Childhood",
+  "finishes": ["Red", "Blue", "Black", "Mustard"],
+  "sounds": {"press": "button"},
+  "standsOnFurniture": true,
+  "colours": {"ring": ["#39c6ff", "#ff4fa3", "#4dff9a", "#ff5a2a"]},
+  "buttons": [
+    {"does": "seek", "area": [420, 267, 230, 46], "depth": -0.05},
+    {"does": "volumeKnob", "round": [627, 418, 21], "depth": -0.22},
+    {"does": "previous", "round": [457, 360, 28], "depth": -0.16},
+    {"does": "playPause", "round": [535, 360, 37], "depth": -0.16},
+    {"does": "next", "round": [613, 360, 28], "depth": -0.16}
+  ],
+  "parts": [
+    {"type": "display", "frame": [738.5, -13.5, 207, 165], "depth": 3.16, "blend": "multiply", "room": true, "draw": [{"cover": [738.5, -13.5, 207, 165], "soft": 110}]},
+    {"type": "pulse", "frame": [140, 190, 236, 236], "depth": -0.09, "draw": [{"glow": [140, 190, 236, 236], "radius": 118, "stops": [[0, "ring@0"], [0.7, "ring@0.05"], [0.79, "ring@0.5"], [0.808, "#ffffff@0.95"], [0.83, "ring@0.6"], [1, "ring@0"]]}]},
+    {"type": "cone", "at": [258, 308, 34], "depth": -0.24},
+    {"type": "display", "frame": [424, 203, 222, 58], "depth": -0.11, "draw": [{"text": "{title:17}", "at": [432, 229], "size": 28, "font": "display", "colour": "#ff5140", "glowing": true}, {"text": "{artist:16}", "at": [432, 252], "size": 20, "font": "display", "colour": "#ff8d7a", "glowing": true}, {"text": "{elapsed}", "at": [640, 252], "size": 20, "font": "display", "colour": "#ff5140", "align": "right", "glowing": true}]},
+    {"type": "slider", "frame": [428, 269, 8, 42], "distance": 207, "depth": -0.08, "draw": [{"fill": [432.5, 271, 3, 40], "radius": 1, "colour": "#2a1408@0.35"}, {"fill": [430.2, 270, 3, 40], "radius": 1.5, "colour": "#e0261c"}]},
+    {"type": "knob", "turns": "volume", "at": [627, 418, 18], "depth": -0.22, "draw": [{"mark": [627, 418], "radius": 15, "length": 8}]},
+    {"type": "lamp", "frame": [543, 384, 68, 68], "depth": -0.07, "draw": [{"glow": [543, 384, 68, 68], "radius": 34, "stops": [[0, "#ffffff"], [0.36, "#f4fbff"], [0.5, "#cfeaff@0.45"], [1, "#bfe2ff@0"]]}]}
+  ]
+}

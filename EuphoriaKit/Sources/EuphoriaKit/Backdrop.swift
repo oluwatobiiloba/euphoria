@@ -62,13 +62,13 @@ public enum Backdrop {
 
         init?(_ photo: CGImage, of look: Look, on name: String, in folder: URL, width: Int) {
             guard let picture = Backdrop.picture(named: name, in: folder) else { return nil }
-            let player = look.player, spot = look.spot
-            guard let outline = (spot == nil ? PlayerScene.picture(named: "\(player.rawValue)-table") : nil) ?? PlayerScene.picture(named: player.outline(isAlone: spot?.isAlone == true)), let mask = outline.greyscale else { return nil }
+            let player = look.player, source = player.source, spot = look.spot
+            guard let outline = (spot == nil ? source.picture("table") : nil) ?? source.picture(player.outline(isAlone: spot?.isAlone == true)), let mask = outline.greyscale else { return nil }
             self.picture = picture
             self.photo = photo
             self.mask = mask
             self.look = look
-            shadow = spot.flatMap { PlayerScene.picture(named: player.shadow(isAlone: $0.isAlone)) }
+            shadow = spot.flatMap { source.picture(player.shadow(isAlone: $0.isAlone)) }
             furniture = spot == nil ? nil : look.stand?.outline.flatMap { Backdrop.picture(named: $0, in: folder)?.greyscale }
             // The player's own photograph sets the size, unless the picture has more detail to show.
             self.width = min(3640, width, max(photo.width, picture.width))
@@ -147,11 +147,11 @@ public enum Backdrop {
 }
 
 private extension Player {
-    /// What can be seen behind it on its own table, and a little more. The tables end 371 down. The mainframe has no
-    /// table: it stands on the floor, and the picture shows on both sides of it all the way down.
+    /// What can be seen behind it on its own table, and a little more. The tables end 371 down. Behind a player that
+    /// stands on the floor, the picture shows on both sides of it all the way down.
     var backdrop: CGRect {
         let all = PictureSpace.bounds
-        return self == .reel ? all : CGRect(x: all.minX, y: all.minY, width: all.width, height: 520)
+        return source.file.standsOnFloor == true ? all : CGRect(x: all.minX, y: all.minY, width: all.width, height: 520)
     }
 }
 

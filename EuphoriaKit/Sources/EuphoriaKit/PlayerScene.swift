@@ -76,16 +76,12 @@ public final class PlayerScene: @unchecked Sendable {
     /// Layers that show a frame of a film, which Core Graphics can't draw.
     private var films: [CALayer] = []
 
-    public static func picture(for look: Look) -> CGImage? { picture(named: look.picture) }
+    public static func picture(for look: Look) -> CGImage? { look.player.source.photograph(finish: look.finish, light: look.light) }
 
-    static func picture(named name: String) -> CGImage? {
-        guard let url = Bundle.module.url(forResource: name, withExtension: "heic", subdirectory: "Players"),
-              let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
-    }
-
-    public init?(look: Look, size: CGSize, scale: CGFloat, folder: URL = SharedState.folder, drawing: Layers = .all) {
-        guard let original = Self.picture(for: look), size.width > 0, size.height > 0 else { return nil }
+    /// `source` is a scene that isn't in the library, or not yet, and `finish` one that only it may have.
+    public init?(look: Look, size: CGSize, scale: CGFloat, folder: URL = SharedState.folder, drawing: Layers = .all, source: SceneSource? = nil, finish: Int? = nil) {
+        let source = source ?? look.player.source, finish = finish ?? look.finish
+        guard let original = source.photograph(finish: finish, light: look.light), size.width > 0, size.height > 0 else { return nil }
         let space = PictureSpace.bounds, visible = PictureSpace.visibleRect(filling: size), zoom = size.width / visible.width
         let width = Int((space.width * zoom * scale).rounded(.up))
         let placed = look.background.flatMap { Backdrop.place(original, of: look, on: $0, in: folder, width: width) }, photo = placed ?? original
@@ -113,7 +109,7 @@ public final class PlayerScene: @unchecked Sendable {
         body.anchorPoint = .zero
         body.setAffineTransform(placement)
         world.addSublayer(body)
-        build()
+        build(source, finish: finish, isInOwnRoom: look.background == nil || !source.canChangeRoom)
         if drawing == .parts { self.photo = nil } // every piece has been cut by now
         if !hasFilm { wanderingLight() }
     }
@@ -157,10 +153,14 @@ public final class PlayerScene: @unchecked Sendable {
 
     /// A small picture of a player, to choose it by.
     public static func still(of look: Look, playing playback: PlaybackState, size: CGSize, scale: CGFloat) -> CGImage? {
-        guard let scene = PlayerScene(look: look, size: size, scale: scale),
-              let bitmap = CGContext(data: nil, width: Int((size.width * scale).rounded()), height: Int((size.height * scale).rounded()), bitsPerComponent: 8, bytesPerRow: 0, space: sRGB, bitmapInfo: pixelLayout) else { return nil }
-        scene.show(Moment(playback, levels: Levels(), artwork: Artwork.image(for: playback)))
-        scene.draw(in: bitmap)
+        PlayerScene(look: look, size: size, scale: scale)?.still(at: Moment(playback, levels: Levels(), artwork: Artwork.image(for: playback)))
+    }
+
+    /// A picture of the scene at a moment.
+    func still(at moment: Moment) -> CGImage? {
+        guard let bitmap = CGContext(data: nil, width: Int((root.bounds.width * scale).rounded()), height: Int((root.bounds.height * scale).rounded()), bitsPerComponent: 8, bytesPerRow: 0, space: sRGB, bitmapInfo: pixelLayout) else { return nil }
+        show(moment)
+        draw(in: bitmap)
         return bitmap.makeImage()
     }
 
@@ -185,7 +185,8 @@ public final class PlayerScene: @unchecked Sendable {
 
 // MARK: - The kinds of part a player is made of
 
-/// All positions are Shelflife's, at the part's depth: 0 is the player's face, and further back is positive.
+/// All positions are in `PictureSpace`, at the part's depth: 0 is the player's face, and further back is positive.
+/// `SceneParts.swift` makes these from what a scene's file says.
 extension PlayerScene {
     /// Something drawn again whenever `key` changes. Text that scrolls is kept apart from pictures and has no
     /// blend mode, so moving it along by a letter doesn't redraw what is under it.
@@ -232,8 +233,8 @@ extension PlayerScene {
     }
 
     /// A part of the photograph that is a film: there is one for each light, taken from the same place.
-    func film(_ name: String, in rect: CGRect) {
-        guard let film = Film.named("\(name)-\(look.light.rawValue)") else { return }
+    func film(_ name: String, of source: SceneSource, in rect: CGRect) {
+        guard let film = Film.named("\(name)-\(look.light.rawValue)", of: source) else { return }
         let layer = CALayer()
         layer.frame = rect
         hasFilm = true
@@ -273,11 +274,12 @@ extension PlayerScene {
         updates.append { light.opacity = strength * Float($0.levels.thump) }
     }
 
-    /// The hand of a round dial, which goes three quarters of the way round over the length of the track.
-    func hand(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, depth: CGFloat, _ draw: (Pen) -> Void) {
+    /// The hand of a round dial, which goes from one direction to another over the length of the track. They are in degrees
+    /// from the top, and mostly three quarters of the way round apart.
+    func hand(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, depth: CGFloat, from: Double, to: Double, _ draw: (Pen) -> Void) {
         let hand = layer(Pen.box(x, y, radius), depth, nil, draw)
         add(hand)
-        updates.append { hand.setAffineTransform(CGAffineTransform(rotationAngle: (270 * $0.progress - 135) * .pi / 180)) }
+        updates.append { hand.setAffineTransform(CGAffineTransform(rotationAngle: ((to - from) * $0.progress + from) * .pi / 180)) }
     }
 
     /// The label of a record lying flat, seen from the front, with the artwork on it. `squash` is its height over its width.

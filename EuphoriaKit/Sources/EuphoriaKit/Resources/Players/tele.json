@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "id": "tele",
+  "name": "Parlour TV",
+  "author": "Novacane",
+  "version": 1,
+  "collection": "An African Childhood",
+  "finishes": ["Charcoal", "Wood", "Maroon", "Cream"],
+  "sounds": {"press": "button"},
+  "standsOnFurniture": true,
+  "colours": {"mark": {"day": "#140c08@0.85", "dusk": "#140c08@0.85", "night": "#f6e3c0@0.9"}},
+  "buttons": [
+    {"does": "seek", "area": [218, 306, 280, 24], "depth": 0.28},
+    {"does": "positionKnob", "round": [590, 104, 26], "depth": -0.1},
+    {"does": "volumeKnob", "round": [590, 182, 26], "depth": -0.1},
+    {"does": "previous", "area": [509, 418, 46, 34], "radius": 5, "depth": -0.16},
+    {"does": "playPause", "area": [561, 418, 46, 34], "radius": 5, "depth": -0.16},
+    {"does": "next", "area": [613, 418, 46, 34], "radius": 5, "depth": -0.16}
+  ],
+  "parts": [
+    {"type": "display", "frame": [199, 98, 318, 242], "depth": 0.3, "blend": "screen", "draw": [{"clip": [199, 98, 318, 242], "radius": 30, "draw": [{"cover": [199, 98, 318, 242]}, {"fill": [199, 262, 318, 66], "colour": "#07070c@0.72"}, {"fill": [218, 316, 280, 4], "radius": 2, "colour": "#5a5a64"}, {"grid": [199, 98, 318, 242], "every": 2, "line": 0.8, "across": true, "colour": "#000000@0.2"}, {"glow": [139, 48, 438, 342], "round": true, "stops": [[0, "#000000@0"], [0.6, "#000000@0"], [1, "#000000@0.6"]]}]}]},
+    {"type": "display", "frame": [214, 262, 212, 50], "depth": 0.28, "draw": [{"text": "{title:21}", "at": [218, 286], "size": 20, "font": "printBold", "colour": "#ffffff"}, {"text": "{artist:28}", "at": [218, 305], "size": 14, "font": "print", "colour": "#ffd45a"}]},
+    {"type": "equaliser", "frame": [432, 272, 66, 34], "bars": 8, "spacing": 8.5, "width": 6, "depth": 0.28, "draw": [{"gradient": [432, 272, 66, 34], "stops": [[0, "#ff5a3a"], [0.5, "#ffd23f"], [1, "#4be38a"]]}]},
+    {"type": "bar", "frame": [218, 316, 280, 4], "depth": 0.3, "colour": "#ffd45a"},
+    {"type": "display", "frame": [352, 416, 144, 38], "depth": -0.12, "draw": [{"text": "{elapsed}", "at": [362, 445], "size": 33, "font": "display", "colour": "#4be3ff", "glowing": true}, {"text": "VCD", "at": [488, 443], "size": 19, "font": "display", "colour": "#4be3ff@0.8", "align": "right", "glowing": true}]},
+    {"type": "knob", "turns": "position", "at": [590, 104, 24], "depth": -0.1, "draw": [{"mark": [590, 104], "radius": 19, "length": 10, "colour": "mark"}]},
+    {"type": "knob", "turns": "volume", "at": [590, 182, 24], "depth": -0.1, "draw": [{"mark": [590, 182], "radius": 19, "length": 10, "colour": "mark"}]}
+  ]
+}

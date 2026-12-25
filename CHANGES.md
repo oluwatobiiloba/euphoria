@@ -1,5 +1,11 @@
 # Changes
 
+## Next
+
+- New scenes without a new version: **Scenes…** in the menu shows a gallery, with a picture and the size of each. Get one, and it is in every list that players are in: the menu, displays, times of day, the screen saver, Focus and Shortcuts.
+- The Mainframe, a tape unit from a 1970s machine room, is the first scene in the gallery.
+- Shortcuts and Focus filters now ask Euphoria which players there are. If one of yours has lost its player, choose it again.
+
 ## 0.4.3
 
 - Uses less power again while music plays, with every player. On the desktop Euphoria now draws the players' moving parts itself, in a window of its own just above the wallpaper, which is far less work for macOS than changing a wallpaper. Nothing looks different. This is on macOS 27; on macOS 26 the wallpaper draws everything, as before.

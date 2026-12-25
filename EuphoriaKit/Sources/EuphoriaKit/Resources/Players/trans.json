@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "id": "trans",
+  "name": "Transistor",
+  "author": "Novacane",
+  "version": 1,
+  "collection": "An African Childhood",
+  "finishes": ["Tan", "Dark Brown", "Oxblood", "Olive"],
+  "sounds": {"press": "key", "skip": ["key", "station"], "tune": ["station"]},
+  "standsOnFurniture": true,
+  "hasExtras": true,
+  "colours": {"mark": {"day": "#140c08@0.85", "dusk": "#140c08@0.85", "night": "#f6e3c0@0.9"}},
+  "buttons": [
+    {"does": "positionKnob", "round": [524, 280, 88], "depth": -0.1},
+    {"does": "volumeKnob", "round": [602, 378, 21], "depth": -0.21},
+    {"does": "previous", "area": [429, 405, 58, 34], "radius": 5, "depth": -0.21},
+    {"does": "playPause", "area": [495, 405, 58, 34], "radius": 5, "depth": -0.21},
+    {"does": "next", "area": [561, 405, 58, 34], "radius": 5, "depth": -0.21}
+  ],
+  "parts": [
+    {"type": "display", "frame": [738.5, -13.5, 207, 165], "depth": 3.16, "blend": "multiply", "room": true, "draw": [{"cover": [738.5, -13.5, 207, 165], "soft": 110}]},
+    {"type": "display", "frame": [180, 391, 206, 54], "draw": [{"text": "{title:24}", "at": [188, 415], "size": 24, "font": "handwriting", "colour": "#1d2350"}, {"text": "{artist:28}", "at": [188, 436], "size": 18, "font": "handwriting", "colour": "#1d2350@0.85"}]},
+    {"type": "hand", "at": [524, 280, 82], "depth": -0.12, "draw": [{"fill": [523.8, 203, 3, 44], "radius": 1.5, "colour": "#2a1408@0.3"}, {"fill": [522.5, 202, 3, 44], "radius": 1.5, "colour": "#d4211c"}]},
+    {"type": "knob", "turns": "position", "at": [524, 280, 26], "depth": -0.32, "draw": [{"mark": [524, 280], "radius": 23, "length": 11, "colour": "mark"}]},
+    {"type": "knob", "turns": "volume", "at": [602, 378, 17], "depth": -0.21, "draw": [{"mark": [602, 378], "radius": 14, "length": 8, "width": 2.2, "colour": "mark"}]},
+    {"type": "lamp", "frame": [422, 358, 40, 40], "depth": -0.09, "draw": [{"glow": [422, 358, 40, 40], "stops": [[0, "#ffe0d0"], [0.25, "#ff3a1a"], [1, "#ff2000@0"]]}]}
+  ]
+}

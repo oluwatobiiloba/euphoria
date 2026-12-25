@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "id": "phone",
+  "name": "Phone",
+  "author": "Novacane",
+  "version": 1,
+  "finishes": ["Pearl", "Plum", "Lagoon", "Graphite"],
+  "sounds": {"press": "button"},
+  "standsOnFurniture": true,
+  "hasExtras": true,
+  "buttons": [
+    {"does": "seek", "area": [324, 212, 152, 26]},
+    {"does": "previous", "area": [313, 281, 52, 42], "radius": 20, "depth": -0.1},
+    {"does": "playPause", "area": [371, 279, 58, 46], "radius": 20, "depth": -0.1},
+    {"does": "next", "area": [435, 281, 52, 42], "radius": 20, "depth": -0.1},
+    {"does": "jump", "area": [309, 339, 58, 28], "radius": 10, "depth": -0.045, "to": 0.1},
+    {"does": "jump", "area": [371, 339, 58, 28], "radius": 10, "depth": -0.045, "to": 0.2},
+    {"does": "jump", "area": [433, 339, 58, 28], "radius": 10, "depth": -0.045, "to": 0.3},
+    {"does": "jump", "area": [309, 372.5, 58, 28], "radius": 10, "depth": -0.045, "to": 0.4},
+    {"does": "jump", "area": [371, 372.5, 58, 28], "radius": 10, "depth": -0.045, "to": 0.5},
+    {"does": "jump", "area": [433, 372.5, 58, 28], "radius": 10, "depth": -0.045, "to": 0.6},
+    {"does": "jump", "area": [309, 406, 58, 28], "radius": 10, "depth": -0.045, "to": 0.7},
+    {"does": "jump", "area": [371, 406, 58, 28], "radius": 10, "depth": -0.045, "to": 0.8},
+    {"does": "jump", "area": [433, 406, 58, 28], "radius": 10, "depth": -0.045, "to": 0.9},
+    {"does": "volumeDown", "area": [309, 439.5, 58, 28], "radius": 10, "depth": -0.045},
+    {"does": "jump", "area": [371, 439.5, 58, 28], "radius": 10, "depth": -0.045, "to": 0},
+    {"does": "volumeUp", "area": [433, 439.5, 58, 28], "radius": 10, "depth": -0.045}
+  ],
+  "parts": [
+    {"type": "display", "frame": [311, 57, 178, 202], "blend": "screen", "draw": [{"clip": [311, 57, 178, 202], "radius": 5, "draw": [{"gradient": [311, 57, 178, 202], "stops": [[0, "#123d5c"], [1, "#0a1f38"]]}, {"fill": [311, 57, 178, 17], "colour": "#1f6d94"}, {"text": "Music", "at": [318, 70], "size": 15, "font": "display", "colour": "#e8fbff"}, {"fill": [462, 65, 3, 4], "colour": "#e8fbff"}, {"fill": [467, 62, 3, 7], "colour": "#e8fbff"}, {"fill": [472, 59, 3, 10], "colour": "#e8fbff"}, {"cover": [352, 81, 96, 96], "radius": 1}, {"fill": [324, 222, 152, 6], "radius": 3, "colour": "#2b5d7a"}, {"grid": [311, 57, 178, 202], "every": 1.5, "line": 0.2, "across": true, "down": true, "colour": "#000000@0.35"}]}]},
+    {"type": "display", "frame": [316, 180, 168, 70], "draw": [{"text": "{title:19}", "at": [400, 197], "size": 20, "font": "display", "colour": "#ffffff", "align": "centre"}, {"text": "{artist:24}", "at": [400, 213], "size": 16, "font": "display", "colour": "#8fd3e8", "align": "centre"}, {"fill": [324, 222, 152, 6], "radius": 3, "colour": "#ffb35c", "grows": true}, {"text": "{elapsed}", "at": [324, 245], "size": 16, "font": "display", "colour": "#cfeaf5"}, {"text": "{remaining}", "at": [476, 245], "size": 16, "font": "display", "colour": "#cfeaf5", "align": "right"}, {"blend": "sourceAtop"}, {"grid": [311, 57, 178, 202], "every": 1.5, "line": 0.2, "across": true, "down": true, "colour": "#000000@0.35"}]}
+  ]
+}

@@ -76,6 +76,7 @@ public struct SharedState: Codable, Equatable, Sendable {
         var look = look
         if let display, let own = displays?[display] { look.player = own }
         if forScreenSaver, let screenSaver { look.player = screenSaver }
+        look.player = look.player.orFallback // its scene may have been removed
         return look
     }
 

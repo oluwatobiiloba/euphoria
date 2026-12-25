@@ -89,7 +89,7 @@ final class AppModel {
             guard !Task.isCancelled else { return }
             model.furniture = all
             guard let best = all.first, best.isSure, let furniture = best.furniture else { return model.placing = .choosing(isUnsure: true) }
-            let spots = await Self.spots(on: furniture, near: nil, in: size)
+            let spots = await Self.spots(on: furniture, near: nil, in: size, for: model.players)
             guard !Task.isCancelled else { return }
             if spots.isEmpty { model.placing = .choosing(isUnsure: true) } else { model.stand(spots, on: furniture) }
         }
@@ -124,11 +124,11 @@ final class AppModel {
             let player = model.look.player
             switch await finder.place(at: point) {
             case .furniture(let furniture):
-                var spots = await Self.spots(on: furniture, near: point.x, in: size)
+                var spots = await Self.spots(on: furniture, near: point.x, in: size, for: model.players)
                 if spots[player] == nil { spots[player] = furniture.spotAnyway(for: player, near: point.x, in: size) }
                 if !Task.isCancelled { model.stand(spots, on: furniture) }
             case .point(let width):
-                let players = Player.allCases.filter(\.canChangeTables)
+                let players = model.players.filter(\.canChangeTables)
                 if !Task.isCancelled { model.stand(Dictionary(uniqueKeysWithValues: players.map { ($0, .byHand($0, at: point, width: width, in: size)) }), on: nil) }
             case .ground: // only for this player: most don't belong on the floor
                 if !Task.isCancelled { model.set(.byHand(player, at: point, in: size)) }
@@ -136,9 +136,9 @@ final class AppModel {
         }
     }
 
-    private nonisolated static func spots(on furniture: Furniture, near x: Double?, in size: CGSize) async -> [Player: Spot] {
+    private nonisolated static func spots(on furniture: Furniture, near x: Double?, in size: CGSize, for players: [Player]) async -> [Player: Spot] {
         await withTaskGroup { group in
-            for player in Player.allCases { group.addTask { (player, furniture.spot(for: player, near: x, in: size)) } }
+            for player in players { group.addTask { (player, furniture.spot(for: player, near: x, in: size)) } }
             return await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
         }
     }
@@ -295,6 +295,35 @@ final class AppModel {
         }
     }
 
+    // MARK: The players there are
+
+    /// Those inside Euphoria, and then those the person has added.
+    private(set) var players = Player.builtIn + SceneLibrary.added()
+
+    /// A scene was added, replaced by a newer one, or removed. One that is on show changes at once, and whatever showed one
+    /// that is gone shows the Boombox, or the main player if it had a choice of its own.
+    func scenesChanged(_ changed: Player) {
+        players = Player.builtIn + SceneLibrary.added()
+        let isShown = state.look.player == changed || state.screenSaver == changed || state.displays?.values.contains(changed) == true
+        if !changed.isThere {
+            if state.screenSaver == changed { state.screenSaver = nil }
+            if state.look.player == changed { state.look.player = .fallback }
+        }
+        if isShown {
+            state.look.edition = (state.look.edition ?? 0) + 1
+            publish()
+        }
+        followDisplays() // one of them may have had this scene, or have it back
+        EuphoriaShortcuts.updateAppShortcutParameters()
+    }
+
+    @ObservationIgnored private(set) lazy var gallery = SceneGallery { [weak self] in self?.scenesChanged($0) }
+
+    func removeScene(_ player: Player) {
+        do { try SceneLibrary.remove(player) } catch { log.error("could not remove \(player.rawValue, privacy: .public): \(error, privacy: .public)") }
+        scenesChanged(player)
+    }
+
     // MARK: Players for a display, a time of day, or a Focus
 
     struct Display: Identifiable, Hashable {
@@ -310,7 +339,7 @@ final class AppModel {
 
     /// The player of one display, or nil for the main one.
     subscript(playerOn display: Display) -> Player? {
-        get { displayPlayers[display.id].flatMap(Player.init) }
+        get { displayPlayers[display.id].flatMap(Player.ifThere) }
         set {
             displayPlayers[display.id] = newValue?.rawValue
             UserDefaults.standard.set(displayPlayers, forKey: "displayPlayers")
@@ -320,7 +349,7 @@ final class AppModel {
 
     /// The player to change to when a part of the day begins, or nil to leave it.
     subscript(playerIn part: DayPart) -> Player? {
-        get { dayPlayers[part.rawValue].flatMap(Player.init) }
+        get { dayPlayers[part.rawValue].flatMap(Player.ifThere) }
         set {
             dayPlayers[part.rawValue] = newValue?.rawValue
             UserDefaults.standard.set(dayPlayers, forKey: "dayPlayers")
@@ -331,7 +360,7 @@ final class AppModel {
     /// The player for as long as a Focus is on. The one from before comes back after it.
     var focusPlayer: Player? {
         didSet {
-            let key = "playerBeforeFocus", before = UserDefaults.standard.string(forKey: key).flatMap(Player.init)
+            let key = "playerBeforeFocus", before = UserDefaults.standard.string(forKey: key).map { Player($0).orFallback }
             if let focusPlayer {
                 if before == nil { UserDefaults.standard.set(look.player.rawValue, forKey: key) }
                 look.player = focusPlayer
@@ -383,8 +412,11 @@ final class AppModel {
     }
 
     private init() {
+        SceneLibrary.tidy()
         state.playback = .nothing
         state.isScreenSaverOn = false
+        state.look.player = state.look.player.orFallback // its scene may have been removed by hand
+        if state.screenSaver?.isThere == false { state.screenSaver = nil }
         state.look.light = light ?? .outside()
         state.hasRealSound = followsRealSound
         state.savesPower = power.savesPower
@@ -396,7 +428,7 @@ final class AppModel {
         parts.lost = { [weak self] in self?.placeParts() }
         Task { await WallpaperRegistration.registerIfNeeded() }
         // A Focus may have begun or ended while Euphoria was closed.
-        Task { focusPlayer = try? await PlayerDuringFocus.current.player?.player }
+        Task { focusPlayer = (try? await PlayerDuringFocus.current.player?.player).flatMap { $0.isThere ? $0 : nil } }
         mac = MacNowPlaying { [weak self] in Task { await self?.refresh() } }
         listen(to: .default, NSApplication.didFinishLaunchingNotification.rawValue) {
             $0.canDraw = true

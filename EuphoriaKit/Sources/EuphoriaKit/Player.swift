@@ -1,56 +1,73 @@
 import CoreGraphics
 import Foundation
 
-/// Six classics, a radio over a fire, a mainframe's tape unit, and four players from an African childhood. The raw values name their pictures.
-public enum Player: String, CaseIterable, Codable, Identifiable, Sendable {
-    case phone, dial, tape, radio, boom, hifi, hearth, reel
-    case torch, trans, tele, gram
+/// A player in its room, by the id of its scene. Some are inside Euphoria, and people can add others, so there is no
+/// list of all of them here: `SceneLibrary` knows which there are.
+public struct Player: RawRepresentable, Codable, Hashable, Identifiable, Sendable {
+    public let rawValue: String
 
-    public static let africanChildhood: [Player] = [.torch, .trans, .tele, .gram]
-    public static let classics = allCases.filter { !africanChildhood.contains($0) }
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public init(_ id: String) { rawValue = id }
+
+    public init(from decoder: any Decoder) throws { rawValue = try decoder.singleValueContainer().decode(String.self) }
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 
     public var id: Self { self }
 
-    public var name: String {
-        switch self {
-        case .phone: "Phone"
-        case .dial: "Jog Player"
-        case .tape: "Cassette"
-        case .radio: "Radio"
-        case .boom: "Boombox"
-        case .hifi: "Hi-Fi"
-        case .hearth: "Fireside Radio"
-        case .reel: "Mainframe"
-        case .torch: "Torch Radio"
-        case .trans: "Transistor"
-        case .tele: "Parlour TV"
-        case .gram: "Radiogram"
-        }
+    /// Six classics, a radio over a fire, and four players from an African childhood.
+    public static let phone = Player("phone"), dial = Player("dial"), tape = Player("tape"), radio = Player("radio"), boom = Player("boom"), hifi = Player("hifi"), hearth = Player("hearth")
+    public static let torch = Player("torch"), trans = Player("trans"), tele = Player("tele"), gram = Player("gram")
+
+    /// Those inside Euphoria, which are always there.
+    public static let builtIn: [Player] = [.phone, .dial, .tape, .radio, .boom, .hifi, .hearth, .torch, .trans, .tele, .gram]
+
+    /// What is shown when a scene is gone.
+    public static let fallback = Player.boom
+
+    /// Whether its scene can be shown now.
+    public var isThere: Bool { SceneLibrary.source(of: self) != nil }
+
+    /// This player, or the one that stands in for it if its scene is gone or damaged.
+    public var orFallback: Player { isThere ? self : .fallback }
+
+    /// The player if its scene is there. For choices that were made earlier.
+    public static func ifThere(_ id: String) -> Player? {
+        let player = Player(id)
+        return player.isThere ? player : nil
     }
+
+    var source: SceneSource {
+        guard let source = SceneLibrary.source(of: self) ?? SceneLibrary.source(of: .fallback) else { fatalError("Euphoria's own scenes are missing") }
+        return source
+    }
+
+    private var file: SceneFile { source.file }
+
+    public var name: String { file.name }
+    public var author: String? { file.author }
+    public var collection: String? { file.collection }
+    public var version: Int { file.version }
+    public var finishes: [String] { file.finishes }
+    public var sounds: SceneFile.Sounds? { file.sounds }
+
+    /// Whether the person made it, or got it from someone who did, and not from the gallery.
+    public var isOwn: Bool { rawValue.hasPrefix(SceneLibrary.ownPrefix) }
 
     /// Whether it has meters, speakers or lights that move with the sound.
-    public var followsSound: Bool {
-        switch self {
-        case .boom, .hifi, .hearth, .reel, .torch, .tele, .gram: true
-        case .phone, .dial, .tape, .radio, .trans: false
-        }
-    }
+    public var followsSound: Bool { file.parts.contains { [.pulse, .flare, .cone, .equaliser, .needle].contains($0.type) } }
 
-    public var finishes: [String] {
-        switch self {
-        case .phone: ["Pearl", "Plum", "Lagoon", "Graphite"]
-        case .dial: ["Coral", "Cream", "Mint", "Navy"]
-        case .tape: ["Blue", "Yellow", "Silver", "Red"]
-        case .radio: ["Walnut", "Cherry", "Oak", "Ebony"]
-        case .boom: ["Silver", "Red", "Black", "Sky"]
-        case .hifi: ["Teak", "Walnut", "White Ash", "Black"]
-        case .hearth: ["Walnut", "Cherry", "Oak", "Ebony"]
-        case .reel: ["Pebble", "Blue", "Red", "Mustard"]
-        case .torch: ["Red", "Blue", "Black", "Mustard"]
-        case .trans: ["Tan", "Dark Brown", "Oxblood", "Olive"]
-        case .tele: ["Charcoal", "Wood", "Maroon", "Cream"]
-        case .gram: ["Walnut", "Mahogany", "Blond", "Ebony"]
+    /// Players under the headings they are listed by, with those that have none first.
+    public static func grouped(_ players: [Player]) -> [(title: String?, players: [Player])] {
+        var groups: [(title: String?, players: [Player])] = []
+        for player in players {
+            let title = player.isOwn ? "Your Scenes" : player.collection
+            if let index = groups.firstIndex(where: { $0.title == title }) { groups[index].players.append(player) } else { groups.append((title, [player])) }
         }
+        let first = groups.filter { $0.title == nil }, own = groups.filter { $0.title == "Your Scenes" }
+        return first + groups.filter { $0.title != nil && $0.title != "Your Scenes" } + own
     }
 }
 
@@ -69,6 +86,8 @@ public struct Look: Codable, Equatable, Sendable {
     public var background: String?
     /// Where the players stand in that picture, or nil for each to stand on its own table in front of it.
     public var stand: Stand?
+    /// Changes when the scene on show has been replaced by a newer one, so that it is drawn again.
+    public var edition: Int?
     private var finishes = [Player.boom.rawValue: 1]
 
     public init(player: Player = .boom, finish: Int = 1, light: Light = .day, background: String? = nil, stand: Stand? = nil) {
@@ -79,8 +98,9 @@ public struct Look: Codable, Equatable, Sendable {
         self.finish = finish
     }
 
+    /// Never one that the player doesn't have: a newer version of its scene may have fewer.
     public var finish: Int {
-        get { finishes[player.rawValue] ?? 0 }
+        get { min(finishes[player.rawValue] ?? 0, player.finishes.count - 1) }
         set { finishes[player.rawValue] = min(max(newValue, 0), player.finishes.count - 1) }
     }
 
@@ -92,6 +112,4 @@ public struct Look: Codable, Equatable, Sendable {
         guard let spot, let background, FileManager.default.fileExists(atPath: folder.appending(path: background).path) else { return .identity }
         return spot.placement
     }
-
-    var picture: String { "\(player.rawValue)-\(finish)-\(light.rawValue)" }
 }

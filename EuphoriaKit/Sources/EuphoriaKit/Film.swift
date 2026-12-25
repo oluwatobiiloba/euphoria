@@ -17,17 +17,17 @@ final class Film {
     nonisolated(unsafe) private static var films: [String: Weak] = [:]
     private static let lock = NSLock()
 
-    static func named(_ name: String) -> Film? {
-        lock.withLock {
-            if let film = films[name]?.film { return film }
-            let film = Film(name)
-            films[name] = Weak(film: film)
+    static func named(_ name: String, of source: SceneSource) -> Film? {
+        let key = "\(source.stamp) \(name)"
+        return lock.withLock {
+            if let film = films[key]?.film { return film }
+            let film = Film(source.url(name, "mov"))
+            films[key] = Weak(film: film)
             return film
         }
     }
 
-    private init?(_ name: String) {
-        guard let url = Bundle.module.url(forResource: name, withExtension: "mov", subdirectory: "Players") else { return nil }
+    private init?(_ url: URL) {
         let done = DispatchSemaphore(value: 0)
         nonisolated(unsafe) var samples: [CMSampleBuffer] = []
         Task.detached {

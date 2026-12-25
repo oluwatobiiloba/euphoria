@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "hifi",
+  "name": "Hi-Fi",
+  "author": "Novacane",
+  "version": 1,
+  "finishes": ["Teak", "Walnut", "White Ash", "Black"],
+  "sounds": {"press": "button"},
+  "standsOnFurniture": true,
+  "buttons": [
+    {"does": "seek", "area": [240, 419, 320, 26]},
+    {"does": "volumeKnob", "round": [514, 268, 40], "depth": -0.37},
+    {"does": "previous", "area": [262, 449, 80, 30], "radius": 4, "depth": -0.1},
+    {"does": "playPause", "area": [360, 449, 80, 30], "radius": 4, "depth": -0.1},
+    {"does": "next", "area": [458, 449, 80, 30], "radius": 4, "depth": -0.1}
+  ],
+  "parts": [
+    {"type": "cone", "at": [114, 140, 28], "depth": -0.01},
+    {"type": "cone", "at": [114, 246, 50], "depth": -0.01},
+    {"type": "cone", "at": [114, 396, 64], "depth": -0.01},
+    {"type": "cone", "at": [686, 140, 28], "depth": -0.01},
+    {"type": "cone", "at": [686, 246, 50], "depth": -0.01},
+    {"type": "cone", "at": [686, 396, 64], "depth": -0.01},
+    {"type": "record", "at": [458, 131, 29.3], "depth": 0.69, "edge": 440, "edgeDepth": 0.6},
+    {"type": "display", "frame": [263, 43, 176, 176], "depth": 0.6, "blend": "multiply", "draw": [{"cover": [263, 43, 176, 176]}]},
+    {"type": "lamp", "frame": [236, 238, 102, 68], "depth": -0.014, "draw": [{"glow": [236, 238, 102, 68], "radius": 4, "stops": [[0, "#ff9d2e@0.55"], [1, "#ff7a00@0"]]}]},
+    {"type": "needle", "frame": [236, 238, 102, 68], "pivot": [287, 318], "length": 65, "channel": 0, "depth": -0.014},
+    {"type": "lamp", "frame": [346, 238, 102, 68], "depth": -0.014, "draw": [{"glow": [346, 238, 102, 68], "radius": 4, "stops": [[0, "#ff9d2e@0.55"], [1, "#ff7a00@0"]]}]},
+    {"type": "needle", "frame": [346, 238, 102, 68], "pivot": [397, 318], "length": 65, "channel": 1, "depth": -0.014},
+    {"type": "knob", "turns": "volume", "at": [514, 268, 40], "depth": -0.37, "draw": [{"mark": [514, 268], "radius": 28, "length": 13}]},
+    {"type": "display", "frame": [240, 340, 220, 54], "depth": -0.02, "draw": [{"text": "{title:20}", "at": [248, 365], "size": 27, "font": "display", "colour": "#6ff5e4", "glowing": true}, {"text": "{artist:24}", "at": [248, 387], "size": 21, "font": "display", "colour": "#3fb8ac", "glowing": true}]},
+    {"type": "display", "frame": [500, 371, 58, 22], "depth": -0.02, "draw": [{"text": "{elapsed}", "at": [552, 387], "size": 21, "font": "display", "colour": "#3fb8ac", "align": "right", "glowing": true}]},
+    {"type": "equaliser", "frame": [472, 346, 78, 24], "bars": 9, "spacing": 9, "width": 6, "depth": -0.02, "draw": [{"fill": [472, 346, 78, 24], "colour": "#6ff5e4"}]},
+    {"type": "bar", "frame": [240, 429, 320, 5], "colour": "#d4312c"}
+  ]
+}

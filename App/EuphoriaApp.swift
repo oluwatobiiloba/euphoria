@@ -22,6 +22,11 @@ struct EuphoriaApp: App {
             .windowResizability(.contentSize)
             .defaultLaunchBehavior(.suppressed)
             .restorationBehavior(.disabled)
+        Window("Scenes", id: "scenes") { ScenesWindow(model: model) }
+            .windowResizability(.contentMinSize)
+            .defaultSize(width: 760, height: 640)
+            .defaultLaunchBehavior(.suppressed)
+            .restorationBehavior(.disabled)
     }
 }
 
@@ -49,20 +54,21 @@ private struct MenuView: View {
         Button("Next Track") { model.skip(forward: true) }
         Button("Previous Track") { model.skip(forward: false) }
         Divider()
-        Picker("Player", selection: $model.look.player) {
-            ForEach(Player.classics) { Text($0.name) }
-            Section("An African Childhood") { ForEach(Player.africanChildhood) { Text($0.name) } }
+        Picker("Player", selection: $model.look.player) { PlayerList(players: model.players) }
+        Button("Scenes…") {
+            openWindow(id: "scenes")
+            NSApp.activate()
         }
         if model.displays.count > 1 {
             Menu("Players on Other Displays") {
                 ForEach(model.displays) { display in
-                    PlayerPicker(display.name, none: "Same as Player", selection: $model[playerOn: display])
+                    PlayerPicker(display.name, none: "Same as Player", players: model.players, selection: $model[playerOn: display])
                 }
             }
         }
         Menu("Players Through the Day") {
             ForEach(DayPart.allCases) { part in
-                PlayerPicker("\(part.name), from \(Self.hour(part.hour))", none: "Leave As It Is", selection: $model[playerIn: part])
+                PlayerPicker("\(part.name), from \(Self.hour(part.hour))", none: "Leave As It Is", players: model.players, selection: $model[playerIn: part])
             }
         }
         Picker("Finish", selection: $model.look.finish) {
@@ -76,7 +82,7 @@ private struct MenuView: View {
             openWindow(id: "background")
             NSApp.activate()
         }
-        PlayerPicker("Screen Saver", none: "Same as Desktop", selection: $model.screenSaver)
+        PlayerPicker("Screen Saver", none: "Same as Desktop", players: model.players, selection: $model.screenSaver)
         Divider()
         Picker("Follow", selection: $model.followsAnyApp) {
             Text("Any App").tag(true)
@@ -111,22 +117,39 @@ private struct MenuView: View {
     }
 }
 
+/// Every player, under its heading.
+private struct PlayerList: View {
+    let players: [Player]
+
+    var body: some View {
+        ForEach(Player.grouped(players), id: \.title) { title, players in
+            if let title { Section(title) { names(players) } } else { Section { names(players) } }
+        }
+    }
+
+    private func names(_ players: [Player]) -> some View { ForEach(players) { Text($0.name).tag($0) } }
+}
+
 /// Picks a player, or none.
 private struct PlayerPicker: View {
-    let title: String, none: String
+    let title: String, none: String, players: [Player]
     @Binding var selection: Player?
 
-    init(_ title: String, none: String, selection: Binding<Player?>) {
+    init(_ title: String, none: String, players: [Player], selection: Binding<Player?>) {
         self.title = title
         self.none = none
+        self.players = players
         _selection = selection
     }
 
     var body: some View {
         Picker(title, selection: $selection) {
             Text(none).tag(Player?.none)
-            Section { ForEach(Player.classics) { Text($0.name).tag(Player?.some($0)) } }
-            Section("An African Childhood") { ForEach(Player.africanChildhood) { Text($0.name).tag(Player?.some($0)) } }
+            ForEach(Player.grouped(players), id: \.title) { title, players in
+                if let title { Section(title) { names(players) } } else { Section { names(players) } }
+            }
         }
     }
+
+    private func names(_ players: [Player]) -> some View { ForEach(players) { Text($0.name).tag(Player?.some($0)) } }
 }

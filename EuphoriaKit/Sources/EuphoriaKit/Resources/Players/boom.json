@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "id": "boom",
+  "name": "Boombox",
+  "author": "Novacane",
+  "version": 1,
+  "finishes": ["Silver", "Red", "Black", "Sky"],
+  "sounds": {"press": "key", "skip": ["key", "wind"]},
+  "standsOnFurniture": true,
+  "buttons": [
+    {"does": "seek", "area": [290, 456, 220, 26]},
+    {"does": "volumeKnob", "round": [90, 256, 20], "depth": -0.25},
+    {"does": "positionKnob", "round": [710, 256, 20], "depth": -0.25},
+    {"does": "previous", "area": [290, 417, 52, 34], "radius": 5, "depth": -0.14},
+    {"does": "playPause", "area": [348, 417, 104, 34], "radius": 5, "depth": -0.14},
+    {"does": "next", "area": [458, 417, 52, 34], "radius": 5, "depth": -0.14}
+  ],
+  "parts": [
+    {"type": "display", "frame": [76, 156, 266, 62], "depth": -0.02, "draw": [{"text": "{title:24}", "at": [84, 183], "size": 29, "font": "display", "colour": "#ff6a8e", "glowing": true}, {"text": "{artist:30}", "at": [84, 209], "size": 22, "font": "display", "colour": "#ffd9e2", "glowing": true}]},
+    {"type": "display", "frame": [346, 156, 84, 34], "depth": -0.02, "draw": [{"text": "{elapsed}", "at": [424, 183], "size": 29, "font": "display", "colour": "#ff6a8e", "align": "right", "glowing": true}]},
+    {"type": "equaliser", "frame": [444, 162, 275, 52], "bars": 14, "spacing": 20, "width": 15, "depth": -0.02, "draw": [{"times": 14, "by": [20, 0], "draw": [{"gradient": [444, 162, 15, 52], "stops": [[0, "#ff4a3a"], [0.35, "#ffd23f"], [1, "#3fe07a"]]}]}, {"grid": [440, 162, 286, 54], "every": 6, "line": 1.8, "across": true, "colour": "#000000"}]},
+    {"type": "cone", "at": [172, 360, 100], "depth": 0.02},
+    {"type": "cone", "at": [628, 360, 100], "depth": 0.02},
+    {"type": "display", "frame": [315.4, 270.2908, 169.2, 37.9008], "depth": 0.08, "blend": "multiply", "draw": [{"fill": [351.12, 284.1036, 124.08, 0.8], "colour": "#6b86a8@0.7"}, {"fill": [351.12, 299.5008, 124.08, 0.8], "colour": "#6b86a8@0.7"}, {"cover": [320.1, 274.4362, 27.8334, 27.8334], "radius": 1}]},
+    {"type": "display", "frame": [351.12, 270.2908, 127.84, 37.9008], "depth": 0.08, "draw": [{"text": "{title:21}", "at": [353, 282.727], "size": 14.1, "font": "handwriting", "colour": "#1d2350"}, {"text": "{artist:26}", "at": [353, 298.1242], "size": 11.28, "font": "handwriting", "colour": "#1d2350"}]},
+    {"type": "display", "frame": [337.96, 309.376, 124.08, 35.532], "depth": 0.18, "blend": "multiply", "draw": [{"clip": [337.96, 309.376, 124.08, 35.532], "radius": 17.766, "draw": [{"spool": [362.4, 327.142], "from": 37.6, "to": 16.92, "stops": [[0, "#2a1c15"], [0.45, "#4a3327"], [0.7, "#2c1d16"], [1, "#3b281f"]]}, {"spool": [437.6, 327.142], "from": 16.92, "to": 37.6, "stops": [[0, "#2a1c15"], [0.45, "#4a3327"], [0.7, "#2c1d16"], [1, "#3b281f"]]}]}]},
+    {"type": "reel", "at": [362.4, 327.142, 10.5468], "depth": 0.11},
+    {"type": "reel", "at": [437.6, 327.142, 10.5468], "depth": 0.11},
+    {"type": "knob", "turns": "volume", "at": [90, 256, 20], "depth": -0.25, "draw": [{"mark": [90, 256], "radius": 14, "length": 8, "width": 2}]},
+    {"type": "knob", "turns": "position", "at": [710, 256, 20], "depth": -0.25, "draw": [{"mark": [710, 256], "radius": 14, "length": 8, "width": 2}]},
+    {"type": "bar", "frame": [290, 466, 220, 5], "colour": "#ff3f6e"}
+  ]
+}

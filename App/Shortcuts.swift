@@ -2,17 +2,24 @@ import AppIntents
 import EuphoriaKit
 
 /// What Euphoria offers to Shortcuts, Siri and Focus. macOS opens Euphoria for these if it isn't running.
-/// The names are written out again because macOS reads them from the app without running it.
-enum PlayerChoice: String, AppEnum {
-    case phone, dial, tape, radio, boom, hifi, hearth, reel, torch, trans, tele, gram
-
+/// It asks which players there are, because people can add some.
+struct PlayerChoice: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Player"
-    static let caseDisplayRepresentations: [PlayerChoice: DisplayRepresentation] = [
-        .phone: "Phone", .dial: "Jog Player", .tape: "Cassette", .radio: "Radio", .boom: "Boombox", .hifi: "Hi-Fi",
-        .hearth: "Fireside Radio", .reel: "Mainframe", .torch: "Torch Radio", .trans: "Transistor", .tele: "Parlour TV", .gram: "Radiogram",
-    ]
+    static let defaultQuery = PlayerQuery()
 
-    var player: Player? { Player(rawValue: rawValue) }
+    let id: String
+    let name: String
+
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+    var player: Player { Player(id) }
+
+    init(_ player: Player) { (id, name) = (player.rawValue, player.name) }
+}
+
+struct PlayerQuery: EntityStringQuery {
+    func entities(for ids: [String]) async throws -> [PlayerChoice] { ids.compactMap(Player.ifThere).map(PlayerChoice.init) }
+    func entities(matching text: String) async throws -> [PlayerChoice] { try await suggestedEntities().filter { $0.name.localizedStandardContains(text) } }
+    func suggestedEntities() async throws -> [PlayerChoice] { (Player.builtIn + SceneLibrary.added()).map(PlayerChoice.init) }
 }
 
 enum LightChoice: String, AppEnum {
@@ -34,7 +41,7 @@ struct ChangePlayer: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        if let player = player.player { AppModel.shared.look.player = player }
+        if player.player.isThere { AppModel.shared.look.player = player.player }
         return .result()
     }
 }
@@ -62,8 +69,7 @@ struct PlayerDuringFocus: SetFocusFilterIntent {
     @Parameter(title: "Player") var player: PlayerChoice?
 
     var displayRepresentation: DisplayRepresentation {
-        guard let player, let choice = PlayerChoice.caseDisplayRepresentations[player] else { return "No player" }
-        return choice
+        player?.displayRepresentation ?? "No player"
     }
 
     @MainActor

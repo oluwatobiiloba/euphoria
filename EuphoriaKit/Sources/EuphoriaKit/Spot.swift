@@ -108,15 +108,15 @@ struct Body: Sendable {
     private static let known = Mutex<[String: Body]>([:])
 
     static func of(_ player: Player, isAlone: Bool) -> Body {
-        let name = player.outline(isAlone: isAlone)
-        if let body = known.withLock({ $0[name] }) { return body }
-        let body = Body(name)
-        known.withLock { $0[name] = body }
+        let source = player.source, name = player.outline(isAlone: isAlone), key = "\(source.stamp) \(name)"
+        if let body = known.withLock({ $0[key] }) { return body }
+        let body = Body(source.picture(name))
+        known.withLock { $0[key] = body }
         return body
     }
 
-    private init(_ name: String) {
-        let pixels = PlayerScene.picture(named: name).flatMap { greyscale($0, width: Self.width, height: Self.height) } ?? []
+    private init(_ outline: CGImage?) {
+        let pixels = outline.flatMap { greyscale($0, width: Self.width, height: Self.height) } ?? []
         cells = pixels.map { $0 > 127 }
         var left = Self.width, right = 0, top = Self.height, bottom = 0
         for y in 0..<Self.height { for x in 0..<Self.width where !cells.isEmpty && cells[y * Self.width + x] { (left, right, top, bottom) = (min(left, x), max(right, x + 1), min(top, y), max(bottom, y + 1)) } }
@@ -133,13 +133,13 @@ func greyscale(_ picture: CGImage, width: Int, height: Int) -> [UInt8]? {
 }
 
 extension Player {
-    /// Whether it can stand on something in a picture. The fireside radio brings its mantelpiece and the fire under it,
-    /// and the mainframe stands on the floor, taller than its photograph.
-    public var canChangeTables: Bool { self != .hearth && self != .reel }
+    /// Whether it can stand on something in a picture. The fireside radio brings its mantelpiece and the fire under it, so
+    /// it can't, and nor can what stands on the floor.
+    public var canChangeTables: Bool { source.file.standsOnFurniture == true }
 
     /// Whether something lies next to it that can be left out.
-    var hasExtras: Bool { [.phone, .tape, .trans].contains(self) }
+    var hasExtras: Bool { source.file.hasExtras == true }
 
-    func outline(isAlone: Bool) -> String { rawValue + (isAlone && hasExtras ? "-alone-mask" : "-mask") }
-    func shadow(isAlone: Bool) -> String { rawValue + (isAlone && hasExtras ? "-alone-shadow" : "-shadow") }
+    func outline(isAlone: Bool) -> String { isAlone && hasExtras ? "alone-mask" : "mask" }
+    func shadow(isAlone: Bool) -> String { isAlone && hasExtras ? "alone-shadow" : "shadow" }
 }

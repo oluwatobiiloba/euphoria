@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "id": "gram",
+  "name": "Radiogram",
+  "author": "Novacane",
+  "version": 1,
+  "collection": "An African Childhood",
+  "finishes": ["Walnut", "Mahogany", "Blond", "Ebony"],
+  "sounds": {"press": "key", "play": ["key", "needleDown"], "pause": ["key", "needleUp"]},
+  "standsOnFurniture": true,
+  "buttons": [
+    {"does": "seek", "area": [298, 229, 204, 40], "depth": 0.1},
+    {"does": "volumeKnob", "round": [316, 358, 22], "depth": -0.07},
+    {"does": "positionKnob", "round": [484, 358, 22], "depth": -0.07},
+    {"does": "previous", "area": [342, 335, 36, 46], "radius": 4, "depth": -0.05},
+    {"does": "playPause", "area": [382, 335, 36, 46], "radius": 4, "depth": -0.05},
+    {"does": "next", "area": [422, 335, 36, 46], "radius": 4, "depth": -0.05}
+  ],
+  "parts": [
+    {"type": "display", "frame": [128.5, 9, 193, 193], "depth": 1.77, "blend": "multiply", "draw": [{"cover": [128.5, 9, 193, 193]}]},
+    {"type": "platter", "at": [520, 188, 34], "squash": 0.224, "depth": 1.1},
+    {"type": "lamp", "frame": [298, 229, 204, 74], "depth": 0.105, "draw": [{"glow": [268, 209, 264, 114], "stops": [[0, "#ff9d2e@0.55"], [1, "#ff7a00@0"]]}]},
+    {"type": "display", "frame": [302, 265, 170, 36], "depth": 0.1, "draw": [{"text": "{title:20}", "at": [390, 281], "size": 16, "font": "printBold", "colour": "#3a1406", "align": "centre"}, {"text": "{artist:26}", "at": [390, 296], "size": 12, "font": "print", "colour": "#5e2a10", "align": "centre"}]},
+    {"type": "pulse", "frame": [475.7, 272, 22, 22], "depth": 0.1, "draw": [{"glow": [476.7, 273, 20, 20], "radius": 10, "stops": [[0, "#d8ffe0"], [0.4, "#4dff8a"], [1, "#0c8a3a"]]}]},
+    {"type": "slider", "frame": [301, 230, 8, 34], "distance": 190, "depth": 0.08, "draw": [{"fill": [305, 231, 2.4, 32], "radius": 1, "colour": "#3a2008@0.35"}, {"fill": [303, 230, 2.4, 33], "radius": 1.2, "colour": "#d4211c"}]},
+    {"type": "knob", "turns": "volume", "at": [316, 358, 20], "depth": -0.07, "draw": [{"mark": [316, 358], "radius": 16, "length": 9}]},
+    {"type": "knob", "turns": "position", "at": [484, 358, 20], "depth": -0.07, "draw": [{"mark": [484, 358], "radius": 16, "length": 9}]}
+  ]
+}

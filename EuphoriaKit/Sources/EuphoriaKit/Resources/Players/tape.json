@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "id": "tape",
+  "name": "Cassette",
+  "author": "Novacane",
+  "version": 1,
+  "finishes": ["Blue", "Yellow", "Silver", "Red"],
+  "sounds": {"press": "key", "skip": ["key", "wind"]},
+  "standsOnFurniture": true,
+  "hasExtras": true,
+  "buttons": [
+    {"does": "volumeKnob", "round": [532, 405, 18], "depth": -0.16},
+    {"does": "previous", "area": [234, 436, 106, 44], "radius": 7, "depth": -0.17},
+    {"does": "playPause", "area": [347, 436, 106, 44], "radius": 7, "depth": -0.17},
+    {"does": "next", "area": [460, 436, 106, 44], "radius": 7, "depth": -0.17}
+  ],
+  "parts": [
+    {"type": "display", "frame": [281.2, 139.6424, 237.6, 53.2224], "depth": 0.1, "blend": "multiply", "draw": [{"fill": [331.36, 159.2008, 174.24, 0.8], "colour": "#6b86a8@0.7"}, {"fill": [331.36, 180.8224, 174.24, 0.8], "colour": "#6b86a8@0.7"}, {"cover": [287.8, 145.4636, 39.0852, 39.0852], "radius": 1}]},
+    {"type": "display", "frame": [331.36, 139.6424, 179.52, 53.2224], "depth": 0.1, "draw": [{"text": "{title:21}", "at": [334, 157.106], "size": 19.8, "font": "handwriting", "colour": "#1d2350"}, {"text": "{artist:26}", "at": [334, 178.7276], "size": 15.84, "font": "handwriting", "colour": "#1d2350"}]},
+    {"type": "display", "frame": [312.88, 194.528, 174.24, 49.896], "depth": 0.2, "blend": "multiply", "draw": [{"clip": [312.88, 194.528, 174.24, 49.896], "radius": 24.948, "draw": [{"spool": [347.2, 219.476], "from": 52.8, "to": 23.76, "stops": [[0, "#2a1c15"], [0.45, "#4a3327"], [0.7, "#2c1d16"], [1, "#3b281f"]]}, {"spool": [452.8, 219.476], "from": 23.76, "to": 52.8, "stops": [[0, "#2a1c15"], [0.45, "#4a3327"], [0.7, "#2c1d16"], [1, "#3b281f"]]}]}]},
+    {"type": "reel", "at": [347.2, 219.476, 14.8104], "depth": 0.13},
+    {"type": "reel", "at": [452.8, 219.476, 14.8104], "depth": 0.13},
+    {"type": "knob", "turns": "volume", "at": [532, 405, 18], "depth": -0.16, "draw": [{"mark": [532, 405], "radius": 13, "length": 8, "width": 2}]},
+    {"type": "lamp", "frame": [231, 387, 34, 34], "depth": -0.02, "draw": [{"glow": [231, 387, 34, 34], "stops": [[0, "#ffe0d0"], [0.25, "#ff3a1a"], [1, "#ff2000@0"]]}]}
+  ]
+}

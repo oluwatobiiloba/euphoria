@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "id": "radio",
+  "name": "Radio",
+  "author": "Novacane",
+  "version": 1,
+  "finishes": ["Walnut", "Cherry", "Oak", "Ebony"],
+  "sounds": {"press": "key", "skip": ["key", "station"], "tune": ["station"]},
+  "standsOnFurniture": true,
+  "buttons": [
+    {"does": "seek", "area": [464, 168, 206, 64], "depth": 0.158},
+    {"does": "volumeKnob", "round": [497, 364, 38], "depth": -0.35},
+    {"does": "positionKnob", "round": [637, 364, 38], "depth": -0.35},
+    {"does": "previous", "area": [466, 431, 58, 28], "radius": 5, "depth": -0.13},
+    {"does": "playPause", "area": [538, 431, 58, 28], "radius": 5, "depth": -0.13},
+    {"does": "next", "area": [610, 431, 58, 28], "radius": 5, "depth": -0.13}
+  ],
+  "parts": [
+    {"type": "display", "frame": [209.638554, -21.807229, 182.168675, 110.807229], "blend": "multiply", "draw": [{"cover": [209.638554, -21.807229, 182.168675, 182.168675], "soft": 90}]},
+    {"type": "lamp", "frame": [446, 164, 242, 148], "depth": 0.158, "draw": [{"glow": [446, 164, 242, 148], "radius": 12, "stops": [[0, "#ff9d2e@0.55"], [1, "#ff7a00@0"]]}]},
+    {"type": "display", "frame": [460, 232, 214, 50], "depth": 0.158, "draw": [{"text": "{title:21}", "at": [567, 252], "size": 21, "font": "printBold", "colour": "#3a1406", "align": "centre"}, {"text": "{artist:27}", "at": [567, 274], "size": 16, "font": "print", "colour": "#5e2a10", "align": "centre"}]},
+    {"type": "slider", "frame": [462, 168, 8, 138], "distance": 206, "depth": 0.1, "draw": [{"fill": [466, 170, 3, 136], "radius": 1, "colour": "#3a2008@0.35"}, {"fill": [463, 168, 2.6, 138], "radius": 1.3, "colour": "#d4211c"}, {"fill": [463.4, 168, 0.8, 138], "radius": 0.4, "colour": "#ff8a7a"}]},
+    {"type": "knob", "turns": "volume", "at": [497, 364, 38], "depth": -0.35, "draw": [{"mark": [497, 364], "radius": 24, "length": 11}]},
+    {"type": "knob", "turns": "position", "at": [637, 364, 38], "depth": -0.35, "draw": [{"mark": [637, 364], "radius": 24, "length": 11}]},
+    {"type": "lamp", "frame": [541, 324, 52, 52], "depth": -0.02, "draw": [{"glow": [541, 324, 52, 52], "stops": [[0, "#d8ffe0"], [0.25, "#4dff7a"], [1, "#00ff40@0"]]}]}
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "id": "hearth",
+  "name": "Fireside Radio",
+  "author": "Novacane",
+  "version": 1,
+  "finishes": ["Walnut", "Cherry", "Oak", "Ebony"],
+  "sounds": {"press": "key", "skip": ["key", "station"], "tune": ["station"]},
+  "buttons": [
+    {"does": "seek", "area": [299, 199, 202, 42], "depth": 0.08},
+    {"does": "volumeKnob", "round": [298, 268, 19], "depth": -0.14},
+    {"does": "positionKnob", "round": [502, 268, 19], "depth": -0.14},
+    {"does": "previous", "area": [328, 257, 38, 22], "radius": 4, "depth": -0.09},
+    {"does": "playPause", "area": [372, 257, 56, 22], "radius": 4, "depth": -0.09},
+    {"does": "next", "area": [434, 257, 38, 22], "radius": 4, "depth": -0.09}
+  ],
+  "parts": [
+    {"type": "film", "film": "fire", "frame": [120, 372, 560, 228]},
+    {"type": "flare", "frame": [180, 384, 440, 216], "strength": 0.22, "draw": [{"glow": [180, 384, 440, 216], "round": true, "stops": [[0, "#ffa040@0.9"], [0.4, "#ff7a1a@0.4"], [1, "#ff5a00@0"]]}]},
+    {"type": "display", "frame": [77, 151, 142, 142], "depth": 1.135, "blend": "multiply", "draw": [{"cover": [77, 151, 142, 142]}]},
+    {"type": "lamp", "frame": [299, 199, 202, 42], "depth": 0.08, "draw": [{"glow": [269, 179, 262, 82], "stops": [[0, "#ff9d2e@0.55"], [1, "#ff7a00@0"]]}]},
+    {"type": "display", "frame": [306, 214, 188, 27], "depth": 0.075, "draw": [{"text": "{title:25}", "at": [400, 228], "size": 12.5, "font": "printBold", "colour": "#3a1406", "align": "centre"}, {"text": "{artist:32}", "at": [400, 238.5], "size": 9.5, "font": "print", "colour": "#5e2a10", "align": "centre"}]},
+    {"type": "slider", "frame": [308, 200, 6, 40], "distance": 180, "depth": 0.06, "draw": [{"fill": [311, 201, 1.8, 39], "radius": 0.9, "colour": "#3a2008@0.35"}, {"fill": [309.5, 200, 1.8, 40], "radius": 0.9, "colour": "#d4211c"}]},
+    {"type": "knob", "turns": "volume", "at": [298, 268, 12], "depth": -0.17, "draw": [{"mark": [298, 268], "radius": 9.5, "length": 6, "width": 1.8}]},
+    {"type": "knob", "turns": "position", "at": [502, 268, 12], "depth": -0.17, "draw": [{"mark": [502, 268], "radius": 9.5, "length": 6, "width": 1.8}]}
+  ]
+}
