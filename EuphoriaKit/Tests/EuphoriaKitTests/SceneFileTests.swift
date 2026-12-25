@@ -172,6 +172,14 @@ import Testing
         #expect(pixel(start, 400, 230).redComponent > 0.9 && pixel(start, 470, 300).redComponent < 0.7)
         #expect(pixel(end, 400, 230).redComponent < 0.7 && pixel(end, 470, 300).redComponent > 0.9)
         #expect(pixel(start, 200, 200).greenComponent > 0.9 && pixel(end, 200, 200).greenComponent < 0.7)
+        // A dark light on grey: `screen` would leave it grey.
+        let dark = try Self.scene("own-dark") { $0.parts[1].blend = .normal; $0.parts[1].draw?[0].colour = .init("#000000") }
+        defer { try? FileManager.default.removeItem(at: dark) }
+        let track = PlaybackState(title: "", artist: "", duration: 100, isPlaying: false, position: 0, volume: 1)
+        var levels = Levels()
+        for _ in 0..<60 { levels.follow(Sound(bands: [Double](repeating: 1, count: Sound.bandCount), thump: 1)) }
+        let shaded = try #require(PlayerScene(look: Look(player: .boom, finish: 0), size: size, scale: 1, source: try ScenePack.read(dark), finish: 0)?.still(at: Moment(track, levels: levels, artwork: Artwork.image(for: track))))
+        #expect(pixel(shaded, 200, 200).greenComponent < 0.1)
         // With one photograph, it is there for every light.
         try ScenePack.tryOut(source)
     }
@@ -206,6 +214,25 @@ import Testing
             #expect(isTurnedDown(try ScenePack.pack(other)))
         }
         #expect((try? FileManager.default.contentsOfDirectory(atPath: SceneLibrary.folder.path))?.contains { $0.hasPrefix(".new-") } != true) // nothing is left lying about
+    }
+
+    /// Each sign fills its place, and points the right way.
+    @Test func drawsTheSignsOnButtons() throws {
+        func dark(_ symbol: SceneFile.Drawing.Symbol) throws -> (left: Int, right: Int) {
+            let context = try #require(CGContext(data: nil, width: 100, height: 100, bitsPerComponent: 8, bytesPerRow: 400, space: sRGB, bitmapInfo: pixelLayout))
+            context.concatenate(CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: 100))
+            var drawing = SceneFile.Drawing()
+            (drawing.symbol, drawing.area, drawing.colour) = (symbol, .init(10, 10, 80, 80), .init("#ffffff"))
+            let artist = SceneArtist(source: Player.boom.source, finish: 0, light: .day)
+            artist.draw(artist.steps([drawing]), Pen(context: context, unit: 1), nil)
+            let pixels = UnsafeBufferPointer(start: try #require(context.data).assumingMemoryBound(to: UInt8.self), count: 40_000)
+            func count(_ columns: Range<Int>) -> Int { (0..<100).reduce(0) { sum, y in sum + columns.count { pixels[(y * 100 + $0) * 4] > 128 } } }
+            #expect(count(0..<9) == 0 && count(91..<100) == 0, "\(symbol)")
+            return (count(0..<50), count(50..<100))
+        }
+        for symbol in SceneFile.Drawing.Symbol.allCases { let ink = try dark(symbol); #expect(ink.left + ink.right > 800, "\(symbol)") }
+        let play = try dark(.play), next = try dark(.next), previous = try dark(.previous)
+        #expect(play.left > play.right && abs(next.left - previous.right) < 60 && abs(next.right - previous.left) < 60)
     }
 
     /// A scene that was fine can be damaged later. It is as if it had gone, and it comes back when it is mended.

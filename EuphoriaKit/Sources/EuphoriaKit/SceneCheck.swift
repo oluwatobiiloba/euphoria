@@ -115,7 +115,7 @@ extension SceneFile {
         for drawing in drawings {
             steps = min(1_000_000, steps + times)
             let areas = [drawing.fill, drawing.gradient, drawing.glow, drawing.cover, drawing.grid, drawing.clip]
-            let kinds = areas.count { $0 != nil } + [drawing.circle != nil, drawing.mark != nil, drawing.spool != nil, drawing.text != nil, drawing.picture != nil, drawing.times != nil, drawing.blend != nil].count { $0 }
+            let kinds = areas.count { $0 != nil } + [drawing.circle != nil, drawing.mark != nil, drawing.spool != nil, drawing.text != nil, drawing.picture != nil, drawing.symbol != nil, drawing.times != nil, drawing.blend != nil].count { $0 }
             guard kinds == 1 else { problems.add("\(what) has a drawing that is \(kinds == 0 ? "nothing" : "several things at once")"); continue }
             for area in areas + [drawing.area] { if let area { problems.area(area, what) } }
             if let circle = drawing.circle { problems.round(circle, what) }
@@ -148,6 +148,7 @@ extension SceneFile {
                 need(drawing.area != nil, "area")
                 if !Self.isName(picture) { problems.add("\(what) “\(picture.prefix(40))” can't be the name of a picture") }
             }
+            if drawing.symbol != nil { need(drawing.area != nil, "area"); need(drawing.colour != nil, "colour") }
             if let text = drawing.text {
                 need(drawing.at != nil, "at"); need(drawing.size != nil, "size"); need(drawing.font != nil, "font"); need(drawing.colour != nil, "colour")
                 if text.count > 200 { problems.add("\(what) has more than 200 letters") }

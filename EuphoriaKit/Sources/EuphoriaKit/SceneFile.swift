@@ -56,6 +56,8 @@ public struct SceneFile: Codable, Equatable, Sendable {
         public var depth: Double?
         /// The share of the track that `jump` goes to.
         public var to: Double?
+        /// Buttons and parts with the same number belong together, and move together when someone changes the scene.
+        public var piece: Int?
 
         public init(_ does: Action, area: Area? = nil, round: Round? = nil, radius: Double? = nil, depth: Double? = nil, to: Double? = nil) {
             (self.does, self.area, self.round, self.radius, self.depth, self.to) = (does, area, round, radius, depth, to)
@@ -81,7 +83,9 @@ public struct SceneFile: Codable, Equatable, Sendable {
             case display, lamp, pulse, film, flare, hand, platter, reel, cone, bar, knob, slider, equaliser, needle, record, label
         }
 
-        public enum Blend: String, Codable, Sendable { case screen, multiply }
+        /// How it lies on the photograph. A display lies over it without one. What shines, lights it up (`screen`) without
+        /// one, which can't be seen where the photograph is bright: there, `normal` is better.
+        public enum Blend: String, Codable, Sendable { case screen, multiply, normal }
         public enum Turn: String, Codable, Sendable { case volume, position }
 
         public var type: Kind
@@ -111,6 +115,8 @@ public struct SceneFile: Codable, Equatable, Sendable {
         public var hole: Double?
         /// Where a `hand` points at the start and at the end of the track, in degrees from the top.
         public var from, to: Double?
+        /// See `Button.piece`.
+        public var piece: Int?
 
         public init(_ type: Kind, frame: Area? = nil, at: Round? = nil, depth: Double? = nil, blend: Blend? = nil, draw: [Drawing]? = nil) {
             (self.type, self.frame, self.at, self.depth, self.blend, self.draw) = (type, frame, at, depth, blend, draw)
@@ -130,13 +136,16 @@ public struct SceneFile: Codable, Equatable, Sendable {
         public var text: String?
         /// The name of a picture in the scene, drawn into `area`.
         public var picture: String?
+        /// A sign for a button, drawn into `area`.
+        public var symbol: Symbol?
         /// Draws `draw` this many times, each moved on by `by`.
         public var times: Int?
         /// How everything after this in the same list lies over what is there.
         public var blend: Blend?
 
         public enum Blend: String, Codable, Sendable { case normal, multiply, screen, sourceAtop }
-        public enum Font: String, Codable, Sendable { case display, handwriting, print, printBold }
+        public enum Symbol: String, Codable, Sendable, CaseIterable { case play, pause, playPause, next, previous, plus, minus }
+        public enum Font: String, Codable, Sendable, CaseIterable { case display, handwriting, print, printBold }
         public enum Alignment: String, Codable, Sendable { case left, centre, right }
 
         public var colour: Colour?

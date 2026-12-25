@@ -206,8 +206,8 @@ extension PlayerScene {
     }
 
     /// A lamp that comes on while music plays. At night it never goes out completely.
-    func lamp(_ rect: CGRect, depth: CGFloat, _ draw: (Pen) -> Void) {
-        let lamp = layer(rect, depth, .screen, draw), rest: Float = look.light == .night ? 0.25 : 0
+    func lamp(_ rect: CGRect, depth: CGFloat, blend: CGBlendMode, _ draw: (Pen) -> Void) {
+        let lamp = layer(rect, depth, blend, draw), rest: Float = look.light == .night ? 0.25 : 0
         lamp.opacity = rest
         add(lamp)
         updates.append { [unowned self] moment in
@@ -222,8 +222,8 @@ extension PlayerScene {
     }
 
     /// A light that swells with the bass while music plays, or with another part of the sound.
-    func pulse(_ rect: CGRect, depth: CGFloat, follows level: @escaping (Levels) -> Double = \.thump, _ draw: (Pen) -> Void) {
-        let light = layer(rect, depth, .screen, draw)
+    func pulse(_ rect: CGRect, depth: CGFloat, blend: CGBlendMode, follows level: @escaping (Levels) -> Double = \.thump, _ draw: (Pen) -> Void) {
+        let light = layer(rect, depth, blend, draw)
         hasSoundParts = true
         addFast(light)
         updates.append { moment in
@@ -344,8 +344,8 @@ extension PlayerScene {
     }
 
     /// A row of bars that grow upwards. `draw` draws them all at full height, and each shows part of that.
-    func equaliser(_ rect: CGRect, bars: Int, spacing: CGFloat, barWidth: CGFloat, depth: CGFloat, _ draw: (Pen) -> Void) {
-        let place = PictureSpace.transform(atDepth: depth), whole = rect.applying(place), full = bitmap(whole, depth, .screen, draw)
+    func equaliser(_ rect: CGRect, bars: Int, spacing: CGFloat, barWidth: CGFloat, depth: CGFloat, blend: CGBlendMode, _ draw: (Pen) -> Void) {
+        let place = PictureSpace.transform(atDepth: depth), whole = rect.applying(place), full = bitmap(whole, depth, blend, draw)
         hasSoundParts = true
         for index in 0..<bars {
             let window = CALayer(), content = CALayer()

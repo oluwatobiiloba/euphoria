@@ -52,10 +52,13 @@ One is a hundred units of the model. Leave it out for a flat photograph.
 `sounds` says what they sound like: `press` for all of them, and if they differ `play`, `pause`, `skip`, `jump` and `tune`,
 each a list of `key`, `button`, `wind`, `station`, `needleDown` and `needleUp`.
 
+Buttons and parts with the same number in `piece` belong together, for whatever changes scenes by hand.
+
 ## Parts
 
 - `display`: `frame`, `draw`. Whatever shows what is playing. `blend` is `multiply` for what is printed on the photograph
-  and `screen` for what shines through it. `room: true` if it is on the wall, and goes when the room does.
+  and `screen` for what shines through it. `lamp`, `pulse` and `equaliser` are `screen` unless they say `normal`, which
+  shows better on a bright photograph. `room: true` if it is on the wall, and goes when the room does.
 - `bar`: `frame`, `colour`. Fills from the left as the track plays.
 - `knob`: `at`, `turns` (`volume` or `position`), `draw`.
 - `slider`: `frame`, `distance`, `draw`. Moves right over the length of the track.
@@ -81,6 +84,7 @@ each a list of `key`, `button`, `wind`, `station`, `needleDown` and `needleUp`.
   `{elapsed}`, `{remaining}`, `{volume}`, and a counter's `{minuteTens}{minuteOnes}{secondTens}{secondOnes}`.
 - `cover`: an area for the artwork, with `radius`, and `soft` for how few pixels wide it is, to put it out of focus.
 - `picture`: the name of a HEIC in the scene without its ending, and the `area` it goes in.
+- `symbol`: `play`, `pause`, `playPause`, `next`, `previous`, `plus` or `minus`, with the `area` it fills and its `colour`.
 - `mark`: the line on a knob, above its middle, with `radius`, `length` and `width`.
 - `grid`: an area with lines `every` so far, `line` thick, `across` or `down`.
 - `spool`: tape round a hub, with the radius it goes `from` and `to`.

@@ -10,12 +10,12 @@ extension PlayerScene {
     private func add(_ part: SceneFile.Part, _ artist: SceneArtist) {
         let depth = part.depth ?? 0, frame = part.frame?.rect ?? .null, at = part.at ?? .init(0, 0, 0), steps = artist.steps(part.draw ?? [])
         let draw: (Pen) -> Void = { artist.draw(steps, $0, nil) }
+        let blend: CGBlendMode? = switch part.blend { case .screen: .screen; case .multiply: .multiply; case .normal: .normal; case nil: nil }
         switch part.type {
         case .display:
-            let blend: CGBlendMode? = switch part.blend { case .screen: .screen; case .multiply: .multiply; case nil: nil }
             display(frame, depth: depth, blend: blend, key: SceneArtist.key(for: steps)) { artist.draw(steps, $0, $1) }
-        case .lamp: lamp(frame, depth: depth, draw)
-        case .pulse: if let band = part.band { pulse(frame, depth: depth, follows: { $0.bands[band] }, draw) } else { pulse(frame, depth: depth, draw) }
+        case .lamp: lamp(frame, depth: depth, blend: blend ?? .screen, draw)
+        case .pulse: if let band = part.band { pulse(frame, depth: depth, blend: blend ?? .screen, follows: { $0.bands[band] }, draw) } else { pulse(frame, depth: depth, blend: blend ?? .screen, draw) }
         case .film: film(part.film ?? "", of: artist.source, in: frame)
         case .flare: flare(frame, strength: Float(part.strength ?? 0), draw)
         case .hand: hand(at.x, at.y, at.radius, depth: depth, from: part.from ?? -135, to: part.to ?? 135, draw)
@@ -25,7 +25,7 @@ extension PlayerScene {
         case .bar: if let colour = part.colour { bar(frame.applying(PictureSpace.transform(atDepth: depth)), artist.colour(colour)) }
         case .knob: knob(part.turns == .position ? .positionKnob : .volumeKnob, at.x, at.y, at.radius, depth: depth, draw)
         case .slider: slider(frame, distance: part.distance ?? 0, depth: depth, draw)
-        case .equaliser: equaliser(frame, bars: part.bars ?? 1, spacing: part.spacing ?? 0, barWidth: part.width ?? 0, depth: depth, draw)
+        case .equaliser: equaliser(frame, bars: part.bars ?? 1, spacing: part.spacing ?? 0, barWidth: part.width ?? 0, depth: depth, blend: blend ?? .screen, draw)
         case .needle: if let pivot = part.pivot { needle(face: frame, pivot: CGPoint(x: pivot.x, y: pivot.y), length: part.length ?? 0, channel: part.channel ?? 0, depth: depth) }
         case .record: record(at.x, at.y, at.radius, depth: depth, edge: part.edge.map { CGPoint(x: $0, y: at.y).applying(PictureSpace.transform(atDepth: part.edgeDepth ?? depth)).x } ?? -.infinity)
         case .label: label(at.x, at.y, at.radius, hole: part.hole ?? 0, depth: depth)
@@ -107,6 +107,8 @@ struct SceneArtist {
             let font: Typeface = switch it.font { case .handwriting: .handwriting; case .print: .print; case .printBold: .printBold; case .display, nil: .display }
             let alignment: Pen.Alignment = switch it.align { case .centre: .centre; case .right: .right; case .left, nil: .left }
             pen.text(template.text(at: moment), place.x, place.y, it.size ?? 16, font, colour, alignment, glowing: it.glowing == true)
+        } else if let symbol = it.symbol, let area = it.area {
+            pen.symbol(symbol, in: area.rect, colour)
         } else if let area = it.area {
             if let picture = step.picture { pen.image(picture, in: area.rect, radius: radius) }
         } else if let area = it.clip {
@@ -121,6 +123,37 @@ struct SceneArtist {
         } else if let blend = it.blend {
             let mode: CGBlendMode = switch blend { case .normal: .normal; case .multiply: .multiply; case .screen: .screen; case .sourceAtop: .sourceAtop }
             pen.context.setBlendMode(mode)
+        }
+    }
+}
+
+private extension Pen {
+    /// The signs on the buttons of every player there ever was. They fill `rect`.
+    func symbol(_ symbol: SceneFile.Drawing.Symbol, in rect: CGRect, _ colour: CGColor) {
+        /// From 0 to 1 across and down.
+        func box(_ x: CGFloat, _ width: CGFloat, _ y: CGFloat = 0, _ height: CGFloat = 1) -> CGRect { CGRect(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height, width: width * rect.width, height: height * rect.height) }
+        shape(colour) { context in
+            func triangle(from start: CGFloat, to end: CGFloat) {
+                context.addLines(between: [(start, 0), (end, 0.5), (start, 1)].map { CGPoint(x: rect.minX + $0 * rect.width, y: rect.minY + $1 * rect.height) })
+                context.closePath()
+            }
+            switch symbol {
+            case .play: triangle(from: 0.08, to: 1)
+            case .pause: context.addRects([box(0.1, 0.28), box(0.62, 0.28)])
+            case .playPause:
+                triangle(from: 0, to: 0.56)
+                context.addRects([box(0.64, 0.12), box(0.88, 0.12)])
+            case .next:
+                triangle(from: 0, to: 0.46)
+                triangle(from: 0.42, to: 0.88)
+                context.addRect(box(0.88, 0.12))
+            case .previous:
+                triangle(from: 1, to: 0.54)
+                triangle(from: 0.58, to: 0.12)
+                context.addRect(box(0, 0.12))
+            case .plus: context.addRects([box(0, 1, 0.41, 0.18), box(0.41, 0.18)])
+            case .minus: context.addRect(box(0, 1, 0.41, 0.18))
+            }
         }
     }
 }

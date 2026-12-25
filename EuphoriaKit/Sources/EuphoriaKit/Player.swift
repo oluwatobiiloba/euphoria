@@ -56,6 +56,9 @@ public struct Player: RawRepresentable, Codable, Hashable, Identifiable, Sendabl
     /// Whether the person made it, or got it from someone who did, and not from the gallery.
     public var isOwn: Bool { rawValue.hasPrefix(SceneLibrary.ownPrefix) }
 
+    /// Whether a person's own picture can take the place of its room. Without an outline of the player, it can't.
+    public var canChangeRoom: Bool { source.canChangeRoom }
+
     /// Whether it has meters, speakers or lights that move with the sound.
     public var followsSound: Bool { file.parts.contains { [.pulse, .flare, .cone, .equaliser, .needle].contains($0.type) } }
 

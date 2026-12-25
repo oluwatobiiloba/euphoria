@@ -76,7 +76,9 @@ struct BackgroundWindow: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .disabled(model.ownPicture == nil)
-            if model.usesOwnPicture { placeChoice }
+            if model.usesOwnPicture {
+                if model.look.player.canChangeRoom { placeChoice } else { Text("The \(model.look.player.name) keeps its own room. Your picture is behind the other players.").foregroundStyle(.secondary) }
+            }
             GroupBox("Create one with Image Playground") {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top) {
