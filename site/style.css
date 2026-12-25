@@ -156,6 +156,15 @@ dd { margin: .4rem 0 0; }
 .yours img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .yours figcaption { position: absolute; left: 0; bottom: 0; padding: .55rem 1rem .6rem; background: var(--paper); }
 
+.gallery { background: var(--teal); padding: 0; display: grid; grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); }
+.gallery .say { padding: clamp(3rem, 5vw, 5rem) var(--edge) clamp(3rem, 5vw, 5rem) clamp(1.75rem, 3.4vw, 3.5rem); align-self: center; }
+.gallery h2 { font-size: clamp(2.5rem, 4.1vw, 4rem); }
+.gallery h2 + p { margin-top: 1.25rem; }
+.gallery p + p { margin-top: .8rem; }
+.gallery figure { position: relative; min-height: min(62vw * .65, 54rem); }
+.gallery img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.gallery figcaption { position: absolute; right: 0; bottom: 0; padding: .55rem 1rem .6rem; background: var(--teal); }
+
 .setup { background: var(--olive); }
 .setup ol { counter-reset: step; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5rem clamp(1.5rem, 4vw, 4rem); margin: clamp(2.5rem, 5vw, 4.5rem) 0; }
 .setup li { counter-increment: step; }
@@ -188,13 +197,13 @@ footer ul { display: flex; flex-wrap: wrap; gap: .5rem 2rem; }
   .lights { margin-left: -.7rem; }
   .players { gap: 1.1rem; padding-top: .5rem; }
   .players label { flex-shrink: 0; }
-  .heading, .childhood, .yours, dl, .setup ol, .before, .desk { grid-template-columns: minmax(0, 1fr); }
+  .heading, .childhood, .yours, .gallery, dl, .setup ol, .before, .desk { grid-template-columns: minmax(0, 1fr); }
   .follows figure, .follows figure.wide { grid-column: 1 / -1; }
   .follows .scene { height: auto; aspect-ratio: 1.25; }
   .follows .wide .scene { aspect-ratio: 2; }
   .childhood .scene { min-height: 0; aspect-ratio: 1.2; }
-  .childhood .say, .yours .say { padding: 2.5rem var(--edge) 3.5rem; }
-  .yours figure { order: -1; min-height: 0; aspect-ratio: 1.2; }
+  .childhood .say, .yours .say, .gallery .say { padding: 2.5rem var(--edge) 3.5rem; }
+  .yours figure, .gallery figure { order: -1; min-height: 0; aspect-ratio: 1.2; }
   .lock .scene { height: auto; aspect-ratio: 1; }
   .day figcaption { font-size: 1.0625rem; padding-left: 1rem; }
 }
