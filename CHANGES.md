@@ -1,14 +1,11 @@
 # Changes
 
-## The version after the next
+## 0.5.0
 
-- Make your own scene from any picture: **New Scene…** in the Scenes window. Put the cover, title, progress bar, meters and buttons where you want them, and see at once what it will look like. Dusk and night can have pictures of their own.
-- Save a scene as a file for a friend. It opens in Euphoria, which shows it first and says that it isn't from the gallery.
-
-## Next
-
-- New scenes without a new version: **Scenes…** in the menu shows a gallery, with a picture and the size of each. Get one, and it is in every list that players are in: the menu, displays, times of day, the screen saver, Focus and Shortcuts.
-- The Mainframe, a tape unit from a 1970s machine room, is the first scene in the gallery.
+- New scenes without a new version: Scenes… in the menu shows a gallery, with a picture and the size of each. Get one, and it is in every list that players are in: the menu, displays, times of day, the screen saver, Focus and Shortcuts.
+- The first scene in the gallery is the Mainframe, a tape unit from a 1970s machine room.
+- Make your own scene from any picture: New Scene… in the Scenes window. Put the cover, title, progress bar, meters and buttons where you want them, and see at once what it will look like. Dusk and night can have pictures of their own.
+- Save a scene you made as a file for a friend. It opens in Euphoria, which shows it first and says that it isn't from the gallery.
 - Shortcuts and Focus filters now ask Euphoria which players there are. If one of yours has lost its player, choose it again.
 
 ## 0.4.3
