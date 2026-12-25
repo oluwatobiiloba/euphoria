@@ -4,13 +4,17 @@ import ImageIO
 import Synchronization
 
 /// A scene that is ready to show: what its file says, and where its pictures are.
-public struct SceneSource: Sendable {
+public struct SceneSource: Sendable, Equatable {
+    public static func == (one: SceneSource, other: SceneSource) -> Bool { one.stamp == other.stamp && one.photograph === other.photograph && one.file == other.file }
+
     public let file: SceneFile
     let folder: URL
     /// What the names of its files begin with. The scenes inside Euphoria share one folder.
     let prefix: String
     /// Changes when the scene does.
     let stamp: String
+    /// A copy of the photograph to use for every finish and light, while the scene is being made.
+    var photograph: CGImage?
 
     func url(_ name: String, _ ending: String) -> URL { folder.appending(path: "\(prefix)\(name).\(ending)") }
 
@@ -23,7 +27,7 @@ public struct SceneSource: Sendable {
 
     /// The photograph for a finish and a light. A scene may have only one for each finish, taken by day.
     func photograph(finish: Int, light: Light) -> CGImage? {
-        picture("\(finish)-\(light.rawValue)") ?? picture("\(finish)-\(Light.day.rawValue)")
+        photograph ?? picture("\(finish)-\(light.rawValue)") ?? picture("\(finish)-\(Light.day.rawValue)")
     }
 
     /// Whether a person's own picture can take the place of its room.

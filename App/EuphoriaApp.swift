@@ -25,6 +25,7 @@ struct EuphoriaApp: App {
         Window("Scenes", id: "scenes") { ScenesWindow(model: model) }
             .windowResizability(.contentMinSize)
             .defaultSize(width: 760, height: 640)
+            .handlesExternalEvents(matching: [ScenePack.ending]) // a scene's file opens this window
             .defaultLaunchBehavior(.suppressed)
             .restorationBehavior(.disabled)
     }
@@ -71,8 +72,10 @@ private struct MenuView: View {
                 PlayerPicker("\(part.name), from \(Self.hour(part.hour))", none: "Leave As It Is", players: model.players, selection: $model[playerIn: part])
             }
         }
-        Picker("Finish", selection: $model.look.finish) {
-            ForEach(Array(model.look.player.finishes.enumerated()), id: \.offset) { Text($1).tag($0) }
+        if model.look.player.finishes.count > 1 {
+            Picker("Finish", selection: $model.look.finish) {
+                ForEach(Array(model.look.player.finishes.enumerated()), id: \.offset) { Text($1).tag($0) }
+            }
         }
         Picker("Light", selection: $model.light) {
             Text("Auto (Time of Day)").tag(Light?.none)

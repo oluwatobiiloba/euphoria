@@ -1,5 +1,10 @@
 # Changes
 
+## The version after the next
+
+- Make your own scene from any picture: **New Scene…** in the Scenes window. Put the cover, title, progress bar, meters and buttons where you want them, and see at once what it will look like. Dusk and night can have pictures of their own.
+- Save a scene as a file for a friend. It opens in Euphoria, which shows it first and says that it isn't from the gallery.
+
 ## Next
 
 - New scenes without a new version: **Scenes…** in the menu shows a gallery, with a picture and the size of each. Get one, and it is in every list that players are in: the menu, displays, times of day, the screen saver, Focus and Shortcuts.

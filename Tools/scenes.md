@@ -4,6 +4,9 @@ A scene is a folder with a `scene.json` and pictures. It describes a player, and
 are the best examples: `EuphoriaKit/Sources/EuphoriaKit/Resources/Players/*.json`. There the pictures' names begin with
 the player's id. In a scene of its own they don't.
 
+People can also make one in Euphoria itself, from a picture: see `App/SceneMaker.swift`. Those have an id that begins with
+`own-`, which a scene for the gallery can't have.
+
 ## Shipping one
 
     Tools/scene.sh check ../euphoria-scenes/scenes/reel

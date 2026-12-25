@@ -80,6 +80,18 @@ targets:
         LSApplicationCategoryType: public.app-category.music
         LSUIElement: true
         NSHumanReadableCopyright: "© 2026 Novacane"
+        # Scenes that people made and saved as a file. See ScenePack.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.novacaneapp.euphoria.scene
+            UTTypeDescription: Euphoria Scene
+            UTTypeConformsTo: [public.data, public.content]
+            UTTypeTagSpecification:
+              public.filename-extension: [euphoriascene]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Euphoria Scene
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.novacaneapp.euphoria.scene]
         NSAppleEventsUsageDescription: "Euphoria shows what is playing, and the player's buttons control it."
         # Only for "Meters Follow the Real Sound". There is no text for the microphone, so macOS never gives it.
         NSAudioCaptureUsageDescription: "The players' meters and speakers move with the sound of the app that plays your music. Euphoria never saves the sound."

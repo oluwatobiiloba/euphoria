@@ -6,6 +6,14 @@ struct ScenesWindow: View {
     @Bindable var model: AppModel
     @State private var pictures: [Player: (look: Look, image: CGImage)] = [:]
     @State private var leaving: Player?
+    /// The scene that is being made.
+    @State private var draft: SceneDraft?
+    /// A scene from a file. It waits until the one that is being made is done.
+    @State private var opened: OpenedScene?
+    @State private var export: (name: String, document: SceneExport)?
+    @State private var isChoosingPicture = false
+    @State private var isChoosingFile = false
+    @State private var problem: String?
 
     nonisolated static let card = CGSize(width: 212, height: 135)
 
@@ -16,12 +24,26 @@ struct ScenesWindow: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Scenes").font(.title.bold()).fontWidth(.expanded)
-                    Text("Every scene is a player in a room of its own. Click one to put it on your desktop.").foregroundStyle(.secondary)
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Scenes").font(.title.bold()).fontWidth(.expanded)
+                        Text("Every scene is a player in a room of its own. Click one to put it on your desktop.").foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 16)
+                    Button("Open a File…") { isChoosingFile = true }
+                        .fileImporter(isPresented: $isChoosingFile, allowedContentTypes: [.euphoriaScene]) { result in
+                            do { open(try result.get()) } catch { problem = error.localizedDescription }
+                        }
+                    Button("New Scene…") { isChoosingPicture = true }
+                        .buttonStyle(.borderedProminent)
+                        .fileImporter(isPresented: $isChoosingPicture, allowedContentTypes: [.image]) { result in
+                            Task { do { draft = try await SceneDraft(picture: result.get()) } catch { problem = error.localizedDescription } }
+                        }
+                        .fileDialogMessage("Choose a picture to make a scene from")
                 }
                 section("In the Gallery") { galleryContent }
-                ForEach(Player.grouped(model.players), id: \.title) { title, players in
+                // What someone made comes first here, and last in the menu.
+                ForEach(Player.grouped(model.players.filter(\.isOwn)) + Player.grouped(model.players.filter { !$0.isOwn }), id: \.title) { title, players in
                     section(title ?? "On This Mac") { grid { ForEach(players) { card($0) } } }
                 }
             }
@@ -32,10 +54,32 @@ struct ScenesWindow: View {
         .ordinaryAppWhileOpen()
         .task { await gallery.load() }
         .task(id: Shown(look: model.look, players: model.players)) { await draw() }
+        .onOpenURL { open($0) }
+        .sheet(item: $draft) { draft in SceneMaker(draft: draft, playback: model.state.playback) { model.scenesChanged($0) } }
+        .sheet(item: Binding { draft == nil ? opened : nil } set: { if $0 == nil { opened = nil } }) { scene in
+            OpenedSceneSheet(scene: scene) { Task { do { model.scenesChanged(try await Self.add(scene.pack)) } catch { problem = error.localizedDescription } } }
+        }
+        .fileExporter(isPresented: Binding { export != nil } set: { if !$0 { export = nil } }, document: export?.document, contentType: .euphoriaScene, defaultFilename: export?.name) { result in
+            if case .failure(let error) = result { problem = error.localizedDescription }
+        }
+        .alert("That didn't work", isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }) {} message: { Text(problem ?? "") }
         .alert("That scene can't be added", isPresented: Binding { gallery.problem != nil } set: { if !$0 { gallery.problem = nil } }) {} message: { Text(gallery.problem ?? "") }
         .confirmationDialog("Remove “\(leaving?.name ?? "")”?", isPresented: Binding { leaving != nil } set: { if !$0 { leaving = nil } }, presenting: leaving) { player in
             Button("Remove", role: .destructive) { model.removeScene(player) }
         } message: { Text($0.isOwn ? "This scene is only on this Mac. It can't be brought back." : "You can get it from the gallery again.") }
+    }
+
+    // MARK: Files
+
+    private func open(_ file: URL) { Task { do { opened = try await OpenedScene.read(file) } catch { problem = error.localizedDescription } } }
+
+    @concurrent private static func add(_ pack: Data) async throws -> Player { try SceneLibrary.add(pack, as: nil) }
+    @concurrent private static func pack(_ player: Player) async throws -> Data { try ScenePack.pack(player) }
+
+    private func edit(_ player: Player) { do { draft = try SceneDraft(changing: player) } catch { problem = error.localizedDescription } }
+
+    private func save(_ player: Player) {
+        Task { do { export = (player.name, SceneExport(pack: try await Self.pack(player))) } catch { problem = error.localizedDescription } }
     }
 
     private func section(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
@@ -111,7 +155,18 @@ struct ScenesWindow: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(player.name).font(.callout.weight(isChosen ? .semibold : .medium)).lineLimit(1)
                 Spacer(minLength: 6)
-                if !Player.builtIn.contains(player) {
+                if player.isOwn {
+                    Menu("Actions for \(player.name)", systemImage: "ellipsis.circle") {
+                        Button("Edit…") { edit(player) }
+                        Button("Save as a File…") { save(player) }
+                        Divider()
+                        Button("Remove…", role: .destructive) { leaving = player }
+                    }
+                    .labelStyle(.iconOnly)
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                } else if !Player.builtIn.contains(player) {
                     Button("Remove", systemImage: "trash") { leaving = player }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)

@@ -15,6 +15,7 @@ public enum ScenePack {
         case wrong([String])
         case unexpected(String)
         case cannotDraw
+        case notFromAFile
 
         public var errorDescription: String? {
             switch self {
@@ -24,6 +25,7 @@ public enum ScenePack {
             case .wrong(let problems): "This scene can't be used: \(problems.prefix(3).joined(separator: "; "))\(problems.count > 3 ? "; and \(problems.count - 3) more" : "")."
             case .unexpected(let id): "This is another scene than expected (“\(id.prefix(40))”)."
             case .cannotDraw: "This scene can't be drawn."
+            case .notFromAFile: "Only scenes that people made themselves can be opened from a file. Look for this one in the gallery."
             }
         }
     }
@@ -69,7 +71,7 @@ public enum ScenePack {
         }
     }
 
-    private static func isAllowed(_ name: String) -> Bool {
+    static func isAllowed(_ name: String) -> Bool {
         if name == "scene.json" { return true }
         let halves = name.split(separator: ".", omittingEmptySubsequences: false)
         return halves.count == 2 && SceneFile.isName(String(halves[0])) && (halves[1] == "heic" || halves[1] == "mov")

@@ -40,7 +40,9 @@ Each player and its room is a scene. **Scenes…** in the menu shows those you h
 without a new version of Euphoria. Euphoria asks for the gallery's list when you open that window and at no other time,
 from GitHub, and sends nothing about you. A scene only describes a player: it holds pictures and no code, and Euphoria
 only takes those from the gallery that its makers signed. Added scenes are in
-`~/Library/Application Support/Euphoria/Scenes`. The gallery is a repository of its own,
+`~/Library/Application Support/Euphoria/Scenes`. **New Scene…** makes one from a picture of your own. It stays on your Mac
+unless you save it as a file and send it to someone, and what a camera writes in a photograph, such as the place, isn't in
+that file. The gallery is a repository of its own,
 [euphoria-scenes](https://github.com/oluwatobiiloba/euphoria-scenes), and `Tools/scenes.md` says how to make a scene.
 
 ## Build
