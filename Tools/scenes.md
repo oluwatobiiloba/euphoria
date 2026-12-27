@@ -32,6 +32,7 @@ All are HEIC, in the shape of 1040 by 660, and 3640 pixels wide at best. 5200 is
 - Films such as `fire-day.mov`, `fire-dusk.mov` and `fire-night.mov`: HEVC at 30 frames a second, without a seam.
 
 `Tools/render/all.sh` and `pictures.sh` make all of these for the players modelled in `Tools/render/scene.js`.
+A picture that a part draws can be see-through, like the Turntable's arm: `Tools/render/piece.swift` cuts one out.
 
 ## Places
 
@@ -58,6 +59,9 @@ each a list of `key`, `button`, `wind`, `station`, `needleDown` and `needleUp`.
 Buttons and parts with the same number in `piece` belong together, for whatever changes scenes by hand.
 
 ## Parts
+
+Later ones lie on top. A part with a `blend`, and each `lamp`, `pulse` and `equaliser`, brings a copy of the photograph under
+its whole `frame` with it, and so hides the parts before it there: put large ones first.
 
 - `display`: `frame`, `draw`. Whatever shows what is playing. `blend` is `multiply` for what is printed on the photograph
   and `screen` for what shines through it. `lamp`, `pulse` and `equaliser` are `screen` unless they say `normal`, which
